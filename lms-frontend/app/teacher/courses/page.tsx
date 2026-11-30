@@ -24,6 +24,7 @@ import {
   ListChecks,
 } from "lucide-react";
 import { apiRequest } from "@/lib/api";
+import { getCategoryLabel } from "@/lib/category-label";
 
 type Course = {
   id: number;
@@ -355,7 +356,7 @@ export default function TeacherCoursesPage() {
                 <option value="ALL">Tất cả danh mục</option>
                 {categories.map((cat) => (
                   <option key={cat.id} value={cat.name}>
-                    {cat.name}
+                    {getCategoryLabel(cat.name)}
                   </option>
                 ))}
               </select>
@@ -428,7 +429,7 @@ export default function TeacherCoursesPage() {
                               {course.title}
                             </p>
                             <p className="text-[10px] font-medium text-slate-400 mt-0.5">
-                              {course.subtitle || course.categoryName}
+                              {course.subtitle || getCategoryLabel(course.categoryName)}
                             </p>
                           </div>
                         </div>
@@ -436,7 +437,7 @@ export default function TeacherCoursesPage() {
 
                       <td>
                         <span className="inline-block rounded-full bg-blue-50/80 px-3 py-1 text-[10px] font-bold text-blue-600">
-                          {course.categoryName || "Chưa phân loại"}
+                          {getCategoryLabel(course.categoryName)}
                         </span>
                       </td>
 
@@ -614,8 +615,8 @@ export default function TeacherCoursesPage() {
                   >
                     <option value="">-- Chọn danh mục --</option>
                     {categories.map((cat) => (
-                      <option key={cat.id} value={cat.id}>
-                        {cat.name}
+                      <option key={cat.id} value={String(cat.id)}>
+                        {getCategoryLabel(cat.name)}
                       </option>
                     ))}
                   </select>

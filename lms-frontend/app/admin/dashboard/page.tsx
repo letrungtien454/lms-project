@@ -13,7 +13,6 @@ import {
   Coins,
   GraduationCap,
   TrendingUp,
-  UserPlus,
   Users,
 } from "lucide-react";
 import { API_BASE_URL, apiRequest } from "@/lib/api";
@@ -46,14 +45,6 @@ type Course = {
   isPublished: boolean;
   thumbnailUrl?: string | null;
   thumbnail?: string | null;
-};
-
-type TeacherRequest = {
-  id: number;
-  fullName: string;
-  email: string;
-  createdAt: string;
-  avatarUrl?: string | null;
 };
 
 const currency = (value: number) =>
@@ -107,7 +98,6 @@ export default function AdminDashboardPage() {
   const [data, setData] = useState<Dashboard | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
-  const [teacherRequests, setTeacherRequests] = useState<TeacherRequest[]>([]);
   const [adminName, setAdminName] = useState("Quản trị viên");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -118,13 +108,11 @@ export default function AdminDashboardPage() {
       apiRequest<Dashboard>("/api/admin/dashboard"),
       apiRequest<AdminUser[]>("/api/admin/users"),
       apiRequest<Course[]>("/api/admin/courses"),
-      apiRequest<TeacherRequest[]>("/api/admin/teacher-requests?status=PENDING"),
     ])
-      .then(([dashboard, userData, courseData, requestData]) => {
+      .then(([dashboard, userData, courseData]) => {
         setData(dashboard);
         setUsers(userData || []);
         setCourses(courseData || []);
-        setTeacherRequests(requestData || []);
       })
       .catch((cause: unknown) => {
         setError(cause instanceof Error ? cause.message : "Không tải được báo cáo.");
@@ -151,33 +139,14 @@ export default function AdminDashboardPage() {
       <div className="mx-auto max-w-[1600px] space-y-6">
         
         {/* --- 1. BANNER CHÀO MỪNG --- */}
-        <div className="grid grid-cols-1 items-center gap-4 md:grid-cols-12">
-          <div className="space-y-1 md:col-span-7">
-            <div className="flex items-center gap-2">
-              <span className="text-xl">👋</span>
-              <h1 className="text-xl font-bold text-[#17305f]">Xin chào, {adminName}!</h1>
-            </div>
-            <p className="text-xs text-slate-500">
-              Chào mừng bạn trở lại với bảng điều khiển quản trị hệ thống EduFlow.
-            </p>
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <span className="text-xl">👋</span>
+            <h1 className="text-xl font-bold text-[#17305f]">Xin chào, {adminName}!</h1>
           </div>
-
-          <Link
-            href="/admin/users?role=TEACHER"
-            className="group relative flex min-h-28 items-center overflow-hidden rounded-2xl bg-linear-to-r from-blue-600 via-indigo-600 to-violet-500 px-6 text-white shadow-lg shadow-blue-200 md:col-span-5"
-          >
-            <div className="relative z-10">
-              <p className="text-base font-bold">Yêu cầu giảng viên</p>
-              <p className="mt-1 max-w-64 text-xs leading-5 text-blue-100">
-                Xem xét hồ sơ và duyệt quyền giảng dạy trên nền tảng.
-              </p>
-              <span className="mt-3 inline-flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-xs font-bold text-blue-700 shadow-2xs">
-                Xem yêu cầu <ChevronRight size={14} />
-              </span>
-            </div>
-            <GraduationCap className="absolute -right-1 -top-5 size-36 text-white/15" />
-            <UserPlus className="absolute bottom-5 right-8 size-9 text-white/35" />
-          </Link>
+          <p className="text-xs text-slate-500">
+            Chào mừng bạn trở lại với bảng điều khiển quản trị hệ thống EduFlow.
+          </p>
         </div>
 
         {error && (
@@ -221,7 +190,7 @@ export default function AdminDashboardPage() {
                 {
                   title: "Giảng viên",
                   value: data.totalTeachers.toLocaleString("vi-VN"),
-                  detail: `${teacherRequests.length} yêu cầu đang chờ duyệt`,
+                  detail: "Tài khoản giảng viên trên hệ thống",
                   icon: TrendingUp,
                   tone: "bg-emerald-50 text-emerald-600",
                 },
@@ -242,9 +211,9 @@ export default function AdminDashboardPage() {
               ))}
             </section>
 
-            {/* --- 3. PHÂN BỐ VAI TRÒ & YÊU CẦU XỬ LÝ --- */}
-            <section className="grid grid-cols-1 gap-4 md:grid-cols-12">
-              <article className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_4px_18px_rgba(23,48,95,0.05)] md:col-span-7">
+            {/* --- 3. PHÂN BỐ VAI TRÒ --- */}
+            <section>
+              <article className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_4px_18px_rgba(23,48,95,0.05)]">
                 <div className="flex items-center justify-between">
                   <h2 className="text-xs font-bold text-[#17305f]">Phân bố vai trò người dùng</h2>
                   <Link href="/admin/users" className="text-[10px] font-bold text-blue-600 hover:underline">
@@ -263,7 +232,7 @@ export default function AdminDashboardPage() {
                       <span className="text-[9px] text-slate-400">Tổng người dùng</span>
                     </div>
                   </div>
-                  <div className="min-w-48 flex-1 space-y-3 text-[11px]">
+                  <div className="min-w-48 max-w-md flex-1 space-y-3 text-[11px]">
                     {[
                       ["Học viên", roleCounts.STUDENT, "bg-blue-600"],
                       ["Giảng viên", roleCounts.TEACHER, "bg-emerald-500"],
@@ -283,45 +252,6 @@ export default function AdminDashboardPage() {
                       </div>
                     ))}
                   </div>
-                </div>
-              </article>
-
-              <article className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_4px_18px_rgba(23,48,95,0.05)] md:col-span-5">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-xs font-bold text-[#17305f]">Yêu cầu cần xử lý</h2>
-                  <Link href="/admin/users?role=TEACHER" className="text-[10px] font-bold text-blue-600 hover:underline">
-                    Xem tất cả →
-                  </Link>
-                </div>
-                <div className="mt-4 space-y-2">
-                  {teacherRequests.slice(0, 4).map((request) => (
-                    <div
-                      key={request.id}
-                      className="flex items-start gap-2.5 rounded-xl border border-slate-100 bg-slate-50/60 p-3"
-                    >
-                      <UserPlus size={16} className="mt-0.5 shrink-0 text-blue-600" />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[11px] font-bold text-slate-800">
-                          {request.fullName} đăng ký làm giảng viên
-                        </p>
-                        <p className="mt-1 truncate text-[9px] text-slate-400">
-                          {request.email} · {new Date(request.createdAt).toLocaleDateString("vi-VN")}
-                        </p>
-                      </div>
-                      <Clock3 size={14} className="shrink-0 text-amber-500" />
-                    </div>
-                  ))}
-                  {teacherRequests.length === 0 && (
-                    <div className="flex flex-col items-center py-7 text-center">
-                      <CheckCircle2 size={24} className="text-emerald-500" />
-                      <p className="mt-2 text-xs font-semibold text-slate-700">
-                        Không có yêu cầu đang chờ
-                      </p>
-                      <p className="mt-1 text-[10px] text-slate-400">
-                        Các yêu cầu mới sẽ xuất hiện tại đây.
-                      </p>
-                    </div>
-                  )}
                 </div>
               </article>
             </section>

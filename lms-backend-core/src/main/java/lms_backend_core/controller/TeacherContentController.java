@@ -362,9 +362,15 @@ public class TeacherContentController {
                     HttpStatus.BAD_REQUEST, "Quiz questions must belong to this teacher and course.");
         }
         Quiz quiz = quizRepository.findByLessonId(lessonId).orElseGet(Quiz::new);
-        int questionCount = input.questionCount() == null ? 10 : input.questionCount();
         Quiz.QuestionSelectionMode selectionMode = input.selectionMode() == null
                 ? Quiz.QuestionSelectionMode.RANDOM : input.selectionMode();
+        int questionCount = selectionMode == Quiz.QuestionSelectionMode.MANUAL
+                ? questions.size()
+                : input.questionCount() == null ? 10 : input.questionCount();
+        if (questionCount < 1) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "A quiz must contain at least one question.");
+        }
         int availableQuestionCount = selectionMode == Quiz.QuestionSelectionMode.MANUAL
                 ? questions.size()
                 : questionRepository.findAvailableForCourse(teacher.getId(), courseId).size();

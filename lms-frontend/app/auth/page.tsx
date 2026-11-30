@@ -116,8 +116,9 @@ export default function Page() {
         alert(`Đăng nhập thành công! Xin chào ${data.fullName || data.email || ''}`)
         router.replace(getPostLoginPath(data.role))
       } catch (error) {
-        console.error('Lỗi kết nối API Google:', error)
-        alert('Không thể kết nối tới Server Spring Boot! Vui lòng kiểm tra lại Backend Java.')
+        console.error('Lỗi kết nối API Google:', error, `${API_BASE_URL}/api/auth/google`)
+        const detail = error instanceof Error ? error.message : String(error)
+        alert(`Không thể kết nối tới server khi đăng nhập Google (${API_BASE_URL}/api/auth/google). Vui lòng kiểm tra backend đang chạy và cấu hình NEXT_PUBLIC_API_URL. Chi tiết: ${detail}`)
       } finally {
         setLoading(false)
       }
@@ -236,8 +237,9 @@ export default function Page() {
         alert(`Lỗi từ Server: ${message}`)
       }
     } catch (error) {
-      console.error('Lỗi kết nối API:', error)
-      alert('Không thể kết nối tới Server Spring Boot! Vui lòng kiểm tra lại Backend Java.')
+      console.error('Lỗi kết nối API:', error, endpoint)
+      const detail = error instanceof Error ? error.message : String(error)
+      alert(`Không thể kết nối tới server (${endpoint}). Vui lòng kiểm tra backend đang chạy (mặc định http://localhost:8080), cấu hình NEXT_PUBLIC_API_URL và CORS/mạng. Chi tiết: ${detail}`)
     } finally {
       setLoading(false)
     }

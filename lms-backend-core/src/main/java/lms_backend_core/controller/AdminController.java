@@ -2,7 +2,6 @@ package lms_backend_core.controller;
 
 import jakarta.validation.Valid;
 import lms_backend_core.dto.AdminDtos;
-import lms_backend_core.dto.TeacherRequestDtos;
 import lms_backend_core.entity.*;
 import lms_backend_core.repository.*;
 import lms_backend_core.service.AuditLogService;
@@ -28,7 +27,6 @@ public class AdminController {
     private final CourseRepository courseRepository;
     private final EnrollmentRepository enrollmentRepository;
     private final CategoryRepository categoryRepository;
-    private final TeacherRequestRepository teacherRequestRepository;
     private final NotificationRepository notificationRepository;
     private final ReviewRepository reviewRepository;
     private final LessonCommentRepository lessonCommentRepository;
@@ -187,38 +185,6 @@ public class AdminController {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "This account has related course or learning records and cannot be deleted.", exception);
         }
-    }
-
-    @GetMapping("/teacher-requests")
-    @Transactional(readOnly = true)
-    public List<TeacherRequestDtos.Response> teacherRequests(@RequestParam(required = false) String status) {
-        List<TeacherRequest> requests = status == null || status.isBlank()
-                ? teacherRequestRepository.findAllByOrderByCreatedAtDesc()
-                : teacherRequestRepository.findAllByStatusOrderByCreatedAtDesc(parseRequestStatus(status));
-        return requests.stream().map(TeacherRequestDtos.Response::from).toList();
-    }
-
-    @PutMapping("/teacher-requests/{requestId}")
-    @Transactional
-    public TeacherRequestDtos.Response decideTeacherRequest(
-            @PathVariable Long requestId,
-            @Valid @RequestBody TeacherRequestDtos.Decision decision) {
-        TeacherRequest request = teacherRequestRepository.findById(requestId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Teacher request not found."));
-        if (request.getStatus() != TeacherRequestStatus.PENDING) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "This request has already been decided.");
-        }
-        TeacherRequestStatus status = parseRequestStatus(decision.status());
-        if (status == TeacherRequestStatus.PENDING) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Decision must be APPROVED or REJECTED.");
-        }
-        request.setStatus(status);
-        request.setAdminNote(decision.adminNote());
-        if (status == TeacherRequestStatus.APPROVED) {
-            request.getUser().setRole(Role.TEACHER);
-            userRepository.save(request.getUser());
-        }
-        return TeacherRequestDtos.Response.from(teacherRequestRepository.save(request));
     }
 
     @GetMapping("/courses")
@@ -442,14 +408,6 @@ public class AdminController {
             return Role.valueOf(value.toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException exception) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid role.", exception);
-        }
-    }
-
-    private TeacherRequestStatus parseRequestStatus(String value) {
-        try {
-            return TeacherRequestStatus.valueOf(value.toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException exception) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid teacher request status.", exception);
         }
     }
 }

@@ -198,7 +198,9 @@ function CourseCard({ course }: { course: CatalogCourse }) {
                 isFree ? "bg-emerald-500/90" : "bg-blue-600/90"
               }`}
             >
-              {isFree ? "Miễn phí" : getStudentCategoryLabel(course.categoryName)}
+              {isFree
+                ? "Miễn phí"
+                : getStudentCategoryLabel(course.categoryName)}
             </span>
             <div className="rounded-xl bg-black/20 p-1.5 text-white backdrop-blur-sm">
               <Code2 className="size-4" />
@@ -223,7 +225,8 @@ function CourseCard({ course }: { course: CatalogCourse }) {
             <span>{course.studentCount} học viên</span>
             {formatCourseDuration(course.totalDurationSeconds) && (
               <span className="flex items-center gap-1">
-                <Clock3 className="size-3.5" /> {formatCourseDuration(course.totalDurationSeconds)}
+                <Clock3 className="size-3.5" />{" "}
+                {formatCourseDuration(course.totalDurationSeconds)}
               </span>
             )}
           </div>
@@ -274,7 +277,8 @@ export default function Page() {
   useEffect(() => {
     fetch(`${STUDENT_API_URL}/api/courses`)
       .then((res) => {
-        if (!res.ok) throw new Error(`Không thể tải khóa học (HTTP ${res.status}).`);
+        if (!res.ok)
+          throw new Error(`Không thể tải khóa học (HTTP ${res.status}).`);
         return res.json();
       })
       .then((data) => {
@@ -283,7 +287,11 @@ export default function Page() {
         }
       })
       .catch((error: unknown) => {
-        setCoursesError(error instanceof Error ? error.message : "Không thể tải danh sách khóa học.");
+        setCoursesError(
+          error instanceof Error
+            ? error.message
+            : "Không thể tải danh sách khóa học.",
+        );
       })
       .finally(() => setIsLoadingCourses(false));
   }, []);
@@ -296,13 +304,16 @@ export default function Page() {
         headers: { Authorization: `Bearer ${token}` },
       })
         .then((res) => {
-          if (!res.ok) throw new Error(`Không thể tải hồ sơ (HTTP ${res.status}).`);
+          if (!res.ok)
+            throw new Error(`Không thể tải hồ sơ (HTTP ${res.status}).`);
           return res.json();
         })
         .then((data) => {
           if (data) setUser(data);
         })
-        .catch((error: unknown) => console.error("Không thể tải thông tin tài khoản:", error));
+        .catch((error: unknown) =>
+          console.error("Không thể tải thông tin tài khoản:", error),
+        );
     }
   }, []);
 
@@ -314,10 +325,12 @@ export default function Page() {
 
   const featuredCourses = useMemo(() => {
     return [...dbCourses]
-      .sort((a, b) =>
-        Number(b.reviewCount > 0) - Number(a.reviewCount > 0) ||
-        (Number(b.averageRating) || 0) - (Number(a.averageRating) || 0) ||
-        b.studentCount - a.studentCount)
+      .sort(
+        (a, b) =>
+          Number(b.reviewCount > 0) - Number(a.reviewCount > 0) ||
+          (Number(b.averageRating) || 0) - (Number(a.averageRating) || 0) ||
+          b.studentCount - a.studentCount,
+      )
       .slice(0, 4);
   }, [dbCourses]);
 
@@ -393,14 +406,6 @@ export default function Page() {
                   {isLoggedIn ? "Bắt đầu học" : "Bắt đầu học tập"}
                 </a>
               </div>
-              {user?.role === "STUDENT" && (
-                <a
-                  href="/teacher-application"
-                  className="mt-4 inline-flex text-sm font-semibold text-blue-700 underline"
-                >
-                  Đăng ký trở thành giảng viên
-                </a>
-              )}
               <div className="mt-10 flex flex-wrap items-center gap-5 text-xs text-slate-500">
                 <div className="flex items-center gap-2">
                   <span className="flex size-7 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
@@ -491,15 +496,29 @@ export default function Page() {
               </a>
             </div>
             {coursesError ? (
-              <p role="alert" className="mt-8 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{coursesError}</p>
+              <p
+                role="alert"
+                className="mt-8 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+              >
+                {coursesError}
+              </p>
             ) : isLoadingCourses ? (
-              <p role="status" className="mt-8 rounded-xl border border-slate-100 bg-white p-8 text-center text-sm text-slate-500">Đang tải khóa học...</p>
+              <p
+                role="status"
+                className="mt-8 rounded-xl border border-slate-100 bg-white p-8 text-center text-sm text-slate-500"
+              >
+                Đang tải khóa học...
+              </p>
             ) : featuredCourses.length ? (
               <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-                {featuredCourses.map((course) => <CourseCard key={course.id} course={course} />)}
+                {featuredCourses.map((course) => (
+                  <CourseCard key={course.id} course={course} />
+                ))}
               </div>
             ) : (
-              <p className="mt-8 rounded-xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Hiện chưa có khóa học đã xuất bản.</p>
+              <p className="mt-8 rounded-xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+                Hiện chưa có khóa học đã xuất bản.
+              </p>
             )}
           </div>
         </section>
@@ -523,15 +542,29 @@ export default function Page() {
               </a>
             </div>
             {coursesError ? (
-              <p role="alert" className="mt-8 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{coursesError}</p>
+              <p
+                role="alert"
+                className="mt-8 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+              >
+                {coursesError}
+              </p>
             ) : isLoadingCourses ? (
-              <p role="status" className="mt-8 rounded-xl border border-slate-100 bg-white p-8 text-center text-sm text-slate-500">Đang tải khóa học...</p>
+              <p
+                role="status"
+                className="mt-8 rounded-xl border border-slate-100 bg-white p-8 text-center text-sm text-slate-500"
+              >
+                Đang tải khóa học...
+              </p>
             ) : paidCourses.length ? (
               <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-                {paidCourses.map((course) => <CourseCard key={course.id} course={course} />)}
+                {paidCourses.map((course) => (
+                  <CourseCard key={course.id} course={course} />
+                ))}
               </div>
             ) : (
-              <p className="mt-8 rounded-xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Chưa có khóa học trả phí được xuất bản.</p>
+              <p className="mt-8 rounded-xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+                Chưa có khóa học trả phí được xuất bản.
+              </p>
             )}
           </div>
         </section>
@@ -555,15 +588,29 @@ export default function Page() {
               </a>
             </div>
             {coursesError ? (
-              <p role="alert" className="mt-8 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{coursesError}</p>
+              <p
+                role="alert"
+                className="mt-8 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+              >
+                {coursesError}
+              </p>
             ) : isLoadingCourses ? (
-              <p role="status" className="mt-8 rounded-xl border border-slate-100 bg-white p-8 text-center text-sm text-slate-500">Đang tải khóa học...</p>
+              <p
+                role="status"
+                className="mt-8 rounded-xl border border-slate-100 bg-white p-8 text-center text-sm text-slate-500"
+              >
+                Đang tải khóa học...
+              </p>
             ) : freeCourses.length ? (
               <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-                {freeCourses.map((course) => <CourseCard key={course.id} course={course} />)}
+                {freeCourses.map((course) => (
+                  <CourseCard key={course.id} course={course} />
+                ))}
               </div>
             ) : (
-              <p className="mt-8 rounded-xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Chưa có khóa học miễn phí được xuất bản.</p>
+              <p className="mt-8 rounded-xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+                Chưa có khóa học miễn phí được xuất bản.
+              </p>
             )}
           </div>
         </section>

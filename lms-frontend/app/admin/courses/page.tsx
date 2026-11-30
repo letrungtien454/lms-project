@@ -17,6 +17,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { apiRequest } from "@/lib/api";
+import { getCategoryLabel } from "@/lib/category-label";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
 
@@ -33,14 +34,24 @@ type Course = {
   status?: "PUBLISHED" | "PENDING" | "PAUSED";
 };
 
+type Category = {
+  id: number;
+  name: string;
+  slug?: string;
+};
+
 function getCourseImageUrl(pathUrl?: string | null): string | null {
   if (!pathUrl?.trim()) return null;
   if (/^https?:\/\//i.test(pathUrl)) return pathUrl;
-  return new URL(pathUrl.startsWith("/") ? pathUrl : `/${pathUrl}`, API_BASE_URL).toString();
+  return new URL(
+    pathUrl.startsWith("/") ? pathUrl : `/${pathUrl}`,
+    API_BASE_URL,
+  ).toString();
 }
 
 export default function AdminCoursesPage() {
   const [courses, setCourses] = useState<Course[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -61,12 +72,18 @@ export default function AdminCoursesPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await apiRequest<Course[]>("/api/admin/courses");
-      setCourses(data || []);
+      const [courseData, categoryData] = await Promise.all([
+        apiRequest<Course[]>("/api/admin/courses"),
+        apiRequest<Category[]>("/api/categories"),
+      ]);
+      setCourses(courseData || []);
+      setCategories(categoryData || []);
       setError("");
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "Không tải được danh sách khóa học."
+        cause instanceof Error
+          ? cause.message
+          : "Không tải được danh sách khóa học.",
       );
     } finally {
       setLoading(false);
@@ -88,19 +105,26 @@ export default function AdminCoursesPage() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Danh mục duy nhất
+  // Danh mục dùng cho bộ lọc (ưu tiên danh mục hiện có trong hệ thống)
   const categoryOptions = useMemo(() => {
-    const cats = Array.from(
-      new Set(courses.map((c) => c.categoryName).filter(Boolean))
-    ) as string[];
-    return cats;
-  }, [courses]);
+    const names = categories.length
+      ? categories.map((c) => c.name)
+      : (courses.map((c) => c.categoryName).filter(Boolean) as string[]);
+    const unique = Array.from(new Set(names.filter(Boolean)));
+    return unique.sort((a, b) =>
+      getCategoryLabel(a).localeCompare(getCategoryLabel(b), "vi"),
+    );
+  }, [categories, courses]);
 
   // Thống kê Metrics
   const stats = useMemo(() => {
     const total = courses.length;
-    const published = courses.filter((c) => c.isPublished || c.status === "PUBLISHED").length;
-    const pending = courses.filter((c) => !c.isPublished && c.status !== "PAUSED").length;
+    const published = courses.filter(
+      (c) => c.isPublished || c.status === "PUBLISHED",
+    ).length;
+    const pending = courses.filter(
+      (c) => !c.isPublished && c.status !== "PAUSED",
+    ).length;
     const paused = courses.filter((c) => c.status === "PAUSED").length;
 
     return { total, published, pending, paused };
@@ -144,7 +168,10 @@ export default function AdminCoursesPage() {
   };
 
   // Hàm đổi trạng thái khóa học (Phát hành / Tạm dừng / Chờ phát hành)
-  async function updateCourseStatus(courseId: number, newStatus: "PUBLISHED" | "PAUSED" | "PENDING") {
+  async function updateCourseStatus(
+    courseId: number,
+    newStatus: "PUBLISHED" | "PAUSED" | "PENDING",
+  ) {
     setBusyId(courseId);
     setActiveMenuId(null);
     try {
@@ -157,7 +184,9 @@ export default function AdminCoursesPage() {
       await load();
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "Không cập nhật được trạng thái khóa học."
+        cause instanceof Error
+          ? cause.message
+          : "Không cập nhật được trạng thái khóa học.",
       );
     } finally {
       setBusyId(null);
@@ -165,7 +194,8 @@ export default function AdminCoursesPage() {
   }
 
   async function deleteCourse(courseId: number, title: string) {
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa khóa học "${title}" không?`)) return;
+    if (!window.confirm(`Bạn có chắc chắn muốn xóa khóa học "${title}" không?`))
+      return;
     setBusyId(courseId);
     setActiveMenuId(null);
     setError("");
@@ -173,7 +203,9 @@ export default function AdminCoursesPage() {
       await apiRequest(`/api/admin/courses/${courseId}`, { method: "DELETE" });
       await load();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Không xóa được khóa học.");
+      setError(
+        cause instanceof Error ? cause.message : "Không xóa được khóa học.",
+      );
     } finally {
       setBusyId(null);
     }
@@ -182,7 +214,6 @@ export default function AdminCoursesPage() {
   return (
     <main className="min-h-screen bg-[#f4f7fc] p-4 font-sans text-slate-800 sm:p-6 lg:p-8 antialiased">
       <div className="mx-auto max-w-7xl space-y-6">
-        
         {/* --- 1. HEADER CHÍNH --- */}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -190,13 +221,17 @@ export default function AdminCoursesPage() {
               Quản lý khóa học
             </h1>
             <p className="mt-1 text-xs font-medium text-slate-400">
-              Kiểm duyệt và quản lý trạng thái phát hành khóa học trên toàn hệ thống.
+              Kiểm duyệt và quản lý trạng thái phát hành khóa học trên toàn hệ
+              thống.
             </p>
           </div>
         </div>
 
         {error && (
-          <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800">
+          <p
+            role="alert"
+            className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800"
+          >
             {error}
           </p>
         )}
@@ -208,8 +243,12 @@ export default function AdminCoursesPage() {
               <BookOpen className="size-6" />
             </div>
             <div>
-              <p className="text-[11px] font-semibold text-slate-400">Tổng khóa học</p>
-              <h3 className="text-xl font-extrabold text-[#17305f] mt-0.5">{stats.total}</h3>
+              <p className="text-[11px] font-semibold text-slate-400">
+                Tổng khóa học
+              </p>
+              <h3 className="text-xl font-extrabold text-[#17305f] mt-0.5">
+                {stats.total}
+              </h3>
             </div>
           </div>
 
@@ -218,8 +257,12 @@ export default function AdminCoursesPage() {
               <CheckCircle2 className="size-6" />
             </div>
             <div>
-              <p className="text-[11px] font-semibold text-slate-400">Đang phát hành</p>
-              <h3 className="text-xl font-extrabold text-[#17305f] mt-0.5">{stats.published}</h3>
+              <p className="text-[11px] font-semibold text-slate-400">
+                Đang phát hành
+              </p>
+              <h3 className="text-xl font-extrabold text-[#17305f] mt-0.5">
+                {stats.published}
+              </h3>
             </div>
           </div>
 
@@ -228,8 +271,12 @@ export default function AdminCoursesPage() {
               <Clock className="size-6" />
             </div>
             <div>
-              <p className="text-[11px] font-semibold text-slate-400">Chờ phát hành</p>
-              <h3 className="text-xl font-extrabold text-[#17305f] mt-0.5">{stats.pending}</h3>
+              <p className="text-[11px] font-semibold text-slate-400">
+                Chờ phát hành
+              </p>
+              <h3 className="text-xl font-extrabold text-[#17305f] mt-0.5">
+                {stats.pending}
+              </h3>
             </div>
           </div>
 
@@ -238,17 +285,20 @@ export default function AdminCoursesPage() {
               <PauseCircle className="size-6" />
             </div>
             <div>
-              <p className="text-[11px] font-semibold text-slate-400">Tạm dừng</p>
-              <h3 className="text-xl font-extrabold text-[#17305f] mt-0.5">{stats.paused}</h3>
+              <p className="text-[11px] font-semibold text-slate-400">
+                Tạm dừng
+              </p>
+              <h3 className="text-xl font-extrabold text-[#17305f] mt-0.5">
+                {stats.paused}
+              </h3>
             </div>
           </div>
         </div>
 
         {/* --- 3. BẢNG DANH SÁCH & THANH LỌC --- */}
         <div className="rounded-3xl bg-white p-5 shadow-[0_2px_16px_rgba(0,0,0,0.03)] border border-slate-100 space-y-4">
-          
           <div className="flex flex-wrap items-center gap-3">
-            <div className="relative flex-1 min-w-[240px] max-w-sm">
+            <div className="relative flex-1 min-w-60 max-w-sm">
               <Search className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
@@ -273,7 +323,7 @@ export default function AdminCoursesPage() {
               <option value="ALL">Tất cả danh mục</option>
               {categoryOptions.map((cat) => (
                 <option key={cat} value={cat}>
-                  {cat}
+                  {getCategoryLabel(cat)}
                 </option>
               ))}
             </select>
@@ -301,8 +351,8 @@ export default function AdminCoursesPage() {
             </button>
           </div>
 
-          <div className="overflow-x-auto min-h-[350px]">
-            <table className="w-full min-w-[850px] text-left text-xs">
+          <div className="overflow-x-auto min-h-87.5">
+            <table className="w-full min-w-212.5 text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
                   <th className="pb-3 pl-3 w-12 text-center">#</th>
@@ -318,14 +368,20 @@ export default function AdminCoursesPage() {
               <tbody className="divide-y divide-slate-50">
                 {loading ? (
                   <tr>
-                    <td colSpan={8} className="py-12 text-center text-slate-400">
+                    <td
+                      colSpan={8}
+                      className="py-12 text-center text-slate-400"
+                    >
                       <Loader2 className="size-5 animate-spin mx-auto mb-2 text-blue-600" />
                       <span>Đang tải danh sách khóa học...</span>
                     </td>
                   </tr>
                 ) : paginatedCourses.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-12 text-center text-slate-400 italic">
+                    <td
+                      colSpan={8}
+                      className="py-12 text-center text-slate-400 italic"
+                    >
                       Không tìm thấy khóa học phù hợp.
                     </td>
                   </tr>
@@ -335,11 +391,15 @@ export default function AdminCoursesPage() {
                     const thumbnail = getCourseImageUrl(course.thumbnailUrl);
                     const isBusy = busyId === course.id;
 
-                    const isPub = course.isPublished || course.status === "PUBLISHED";
+                    const isPub =
+                      course.isPublished || course.status === "PUBLISHED";
                     const isPaused = course.status === "PAUSED";
 
                     return (
-                      <tr key={course.id} className="group hover:bg-slate-50/60 transition">
+                      <tr
+                        key={course.id}
+                        className="group hover:bg-slate-50/60 transition"
+                      >
                         <td className="py-3.5 pl-3 text-center font-bold text-slate-400">
                           {stt}
                         </td>
@@ -357,7 +417,9 @@ export default function AdminCoursesPage() {
                                 <BookOpen className="size-4" />
                               </span>
                             )}
-                            <span className="truncate max-w-[200px]">{course.title}</span>
+                            <span className="truncate max-w-50">
+                              {course.title}
+                            </span>
                           </div>
                         </td>
 
@@ -367,7 +429,7 @@ export default function AdminCoursesPage() {
 
                         <td>
                           <span className="inline-block rounded-lg bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-600">
-                            {course.categoryName || "Chưa phân loại"}
+                            {getCategoryLabel(course.categoryName)}
                           </span>
                         </td>
 
@@ -406,7 +468,9 @@ export default function AdminCoursesPage() {
                             type="button"
                             disabled={isBusy}
                             onClick={() =>
-                              setActiveMenuId(activeMenuId === course.id ? null : course.id)
+                              setActiveMenuId(
+                                activeMenuId === course.id ? null : course.id,
+                              )
                             }
                             className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition cursor-pointer disabled:opacity-40"
                           >
@@ -425,7 +489,12 @@ export default function AdminCoursesPage() {
                               {/* 1. LỰA CHỌN PHÁT HÀNH */}
                               <button
                                 type="button"
-                                onClick={() => void updateCourseStatus(course.id, "PUBLISHED")}
+                                onClick={() =>
+                                  void updateCourseStatus(
+                                    course.id,
+                                    "PUBLISHED",
+                                  )
+                                }
                                 className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-emerald-600 hover:bg-emerald-50 transition cursor-pointer"
                               >
                                 <Eye className="size-3.5" />
@@ -435,7 +504,9 @@ export default function AdminCoursesPage() {
                               {/* 2. LỰA CHỌN TẠM DỪNG */}
                               <button
                                 type="button"
-                                onClick={() => void updateCourseStatus(course.id, "PAUSED")}
+                                onClick={() =>
+                                  void updateCourseStatus(course.id, "PAUSED")
+                                }
                                 className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 transition cursor-pointer"
                               >
                                 <Pause className="size-3.5" />
@@ -446,7 +517,9 @@ export default function AdminCoursesPage() {
 
                               <button
                                 type="button"
-                                onClick={() => void deleteCourse(course.id, course.title)}
+                                onClick={() =>
+                                  void deleteCourse(course.id, course.title)
+                                }
                                 className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 transition cursor-pointer"
                               >
                                 <Trash2 className="size-3.5" />
@@ -466,8 +539,11 @@ export default function AdminCoursesPage() {
           {/* Phân trang */}
           <div className="flex items-center justify-between border-t border-slate-100 pt-3">
             <p className="text-[11px] font-semibold text-slate-400">
-              Hiển thị {paginatedCourses.length > 0 ? (currentPage - 1) * pageSize + 1 : 0} -{" "}
-              {Math.min(currentPage * pageSize, filteredCourses.length)} trong{" "}
+              Hiển thị{" "}
+              {paginatedCourses.length > 0
+                ? (currentPage - 1) * pageSize + 1
+                : 0}{" "}
+              - {Math.min(currentPage * pageSize, filteredCourses.length)} trong{" "}
               {filteredCourses.length} khóa học
             </p>
 
@@ -481,20 +557,22 @@ export default function AdminCoursesPage() {
                 <ChevronLeft className="size-4" />
               </button>
 
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
-                <button
-                  key={pageNum}
-                  type="button"
-                  onClick={() => handlePageChange(pageNum)}
-                  className={`flex size-7 items-center justify-center rounded-lg text-xs font-bold transition cursor-pointer ${
-                    currentPage === pageNum
-                      ? "bg-blue-600 text-white shadow-xs"
-                      : "text-slate-600 hover:bg-slate-100"
-                  }`}
-                >
-                  {pageNum}
-                </button>
-              ))}
+              {Array.from({ length: totalPages }, (_, i) => i + 1).map(
+                (pageNum) => (
+                  <button
+                    key={pageNum}
+                    type="button"
+                    onClick={() => handlePageChange(pageNum)}
+                    className={`flex size-7 items-center justify-center rounded-lg text-xs font-bold transition cursor-pointer ${
+                      currentPage === pageNum
+                        ? "bg-blue-600 text-white shadow-xs"
+                        : "text-slate-600 hover:bg-slate-100"
+                    }`}
+                  >
+                    {pageNum}
+                  </button>
+                ),
+              )}
 
               <button
                 type="button"
@@ -506,9 +584,7 @@ export default function AdminCoursesPage() {
               </button>
             </div>
           </div>
-
         </div>
-
       </div>
     </main>
   );

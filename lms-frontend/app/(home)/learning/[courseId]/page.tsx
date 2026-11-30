@@ -17,6 +17,7 @@ import {
   Award,
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   ChevronDown,
   ChevronUp,
   Code2,
@@ -39,10 +40,13 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  Pencil,
   Play,
   RotateCcw,
   RotateCw,
+  StickyNote,
   ThumbsUp,
+  Trash2,
   Layout,
 } from "lucide-react";
 
@@ -128,6 +132,20 @@ type ApiCourse = {
   title?: string;
   description?: string;
   chapters?: ApiChapter[] | null;
+};
+
+type LessonNote = {
+  id: string | number;
+  lessonId: string | number;
+  lessonName: string;
+  chapterId: string | number;
+  chapterTitle: string;
+  chapterOrderIndex?: number | null;
+  lessonOrderIndex?: number | null;
+  content: string;
+  videoTimestampSeconds: number;
+  createdAt?: string | null;
+  updatedAt?: string | null;
 };
 
 const fetcher = (url: string) => {
@@ -300,7 +318,11 @@ function LessonAttachments({
           const isUploaded = new URL(safeUrl).pathname.includes("/uploads/");
           const className =
             "flex min-w-0 items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-left text-xs font-semibold text-blue-700 transition hover:bg-blue-50";
-          const label = isPdf ? "Xem PDF" : isSource ? "Tải source code" : "Tải tệp";
+          const label = isPdf
+            ? "Xem PDF"
+            : isSource
+              ? "Tải source code"
+              : "Tải tệp";
           const content = (
             <>
               <span className="flex min-w-0 items-center gap-2 truncate">
@@ -1034,6 +1056,24 @@ export default function LessonPage({
   // States quản lý Đóng/Mở tính năng mới
   const [isDocsOpen, setIsDocsOpen] = useState(false); // Collapsible Tài liệu
   const [isCodeWorkspaceOpen, setIsCodeWorkspaceOpen] = useState(false); // Split screen Code
+  const [isNotesPanelOpen, setIsNotesPanelOpen] = useState(false);
+  const [courseNotes, setCourseNotes] = useState<LessonNote[]>([]);
+  const [notesLoading, setNotesLoading] = useState(false);
+  const [notesError, setNotesError] = useState("");
+  const [noteDraftContent, setNoteDraftContent] = useState("");
+  const [noteDraftTimestamp, setNoteDraftTimestamp] = useState(0);
+  const [isNoteDraftOpen, setIsNoteDraftOpen] = useState(false);
+  const [editingNoteId, setEditingNoteId] = useState<string | number | null>(
+    null,
+  );
+  const [editingNoteLessonId, setEditingNoteLessonId] = useState<
+    string | number | null
+  >(null);
+  const [noteFilterChapterId, setNoteFilterChapterId] = useState<string>("all");
+  const [noteSortOrder, setNoteSortOrder] = useState<"newest" | "oldest">(
+    "newest",
+  );
+  const [noteSaving, setNoteSaving] = useState(false);
   const [activeInteractiveQuestion, setActiveInteractiveQuestion] =
     useState<VideoInteractiveQuestion | null>(null);
   const [reviewInteractiveQuestion, setReviewInteractiveQuestion] =
@@ -1090,7 +1130,9 @@ export default function LessonPage({
   const lastProgressSaveAtRef = useRef(0);
   const completedLessonIdsRef = useRef<Set<string>>(new Set());
   const articleScrollRef = useRef<HTMLDivElement | null>(null);
-  const articleCompletionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const articleCompletionTimerRef = useRef<ReturnType<
+    typeof setTimeout
+  > | null>(null);
 
   const chapters = [...(course?.chapters ?? [])].sort(
     (a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0),
@@ -1358,7 +1400,8 @@ export default function LessonPage({
       }
       const data = await res.json();
       const lessonId = String(activeLessonData.id);
-      if (data.status === "COMPLETED") completedLessonIdsRef.current.add(lessonId);
+      if (data.status === "COMPLETED")
+        completedLessonIdsRef.current.add(lessonId);
       const updatedProgress = {
         ...lessonProgressRef.current,
         [lessonId]: {
@@ -1370,7 +1413,9 @@ export default function LessonPage({
       setLessonProgress(updatedProgress);
     } catch (error) {
       setProgressSaveError(
-        error instanceof Error ? error.message : "Không thể lưu tiến độ học tập.",
+        error instanceof Error
+          ? error.message
+          : "Không thể lưu tiến độ học tập.",
       );
     }
   };
@@ -1425,7 +1470,8 @@ export default function LessonPage({
 
   useEffect(
     () => () => {
-      if (activePdf?.url.startsWith("blob:")) URL.revokeObjectURL(activePdf.url);
+      if (activePdf?.url.startsWith("blob:"))
+        URL.revokeObjectURL(activePdf.url);
     },
     [activePdf?.url],
   );
@@ -1536,6 +1582,188 @@ export default function LessonPage({
       : (videoRef.current?.currentTime ?? videoCurrentTime);
     seekVideoTo(currentTime + seconds);
   };
+
+  const fetchCourseNotes = async () => {
+    const token = getAccessToken();
+    if (!token || !courseId) {
+      setCourseNotes([]);
+      return;
+    }
+    setNotesLoading(true);
+    setNotesError("");
+    try {
+      const response = await fetch(
+        `http://localhost:8080/api/courses/${courseId}/notes`,
+        {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: "no-store",
+        },
+      );
+      if (!response.ok) {
+        if (response.status === 401 || response.status === 403) {
+          setCourseNotes([]);
+          return;
+        }
+        throw new Error("Không thể tải ghi chú.");
+      }
+      const data = (await response.json()) as LessonNote[];
+      setCourseNotes(Array.isArray(data) ? data : []);
+    } catch (error) {
+      setNotesError(
+        error instanceof Error ? error.message : "Không thể tải ghi chú.",
+      );
+    } finally {
+      setNotesLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void fetchCourseNotes();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [courseId, isLoggedIn]);
+
+  const getCurrentNoteTimestamp = () => {
+    if (youtubeId)
+      return Math.floor(
+        playerRef.current?.getCurrentTime?.() ?? videoCurrentTime ?? 0,
+      );
+    if (videoRef.current)
+      return Math.floor(videoRef.current.currentTime ?? videoCurrentTime ?? 0);
+    return Math.floor(videoCurrentTime ?? 0);
+  };
+
+  const openNoteDraft = (timestamp?: number, note?: LessonNote) => {
+    const ts = note
+      ? Number(note.videoTimestampSeconds ?? 0)
+      : Math.max(0, Math.floor(timestamp ?? getCurrentNoteTimestamp()));
+    setEditingNoteId(note ? note.id : null);
+    setEditingNoteLessonId(
+      note ? note.lessonId : (activeLessonData?.id ?? null),
+    );
+    setNoteDraftTimestamp(ts);
+    setNoteDraftContent(note?.content ?? "");
+    setNotesError("");
+    setIsNoteDraftOpen(true);
+  };
+
+  const closeNoteDraft = () => {
+    setIsNoteDraftOpen(false);
+    setEditingNoteId(null);
+    setEditingNoteLessonId(null);
+    setNoteDraftContent("");
+  };
+
+  const saveLessonNote = async () => {
+    const token = getAccessToken();
+    const lessonId = editingNoteLessonId ?? activeLessonData?.id;
+    if (!token || !lessonId) {
+      setNotesError("Vui lòng đăng nhập và chọn bài học để ghi chú.");
+      return;
+    }
+    const content = noteDraftContent.trim();
+    if (!content) {
+      setNotesError("Nội dung ghi chú không được để trống.");
+      return;
+    }
+    setNoteSaving(true);
+    setNotesError("");
+    try {
+      const isEditing = editingNoteId !== null;
+      const url = isEditing
+        ? `http://localhost:8080/api/lessons/${lessonId}/notes/${editingNoteId}`
+        : `http://localhost:8080/api/lessons/${lessonId}/notes`;
+      const response = await fetch(url, {
+        method: isEditing ? "PUT" : "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          content,
+          videoTimestampSeconds: Math.max(
+            0,
+            Math.floor(noteDraftTimestamp || 0),
+          ),
+        }),
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new Error(
+          body?.message || body?.error || "Không thể lưu ghi chú.",
+        );
+      }
+      await fetchCourseNotes();
+      closeNoteDraft();
+    } catch (error) {
+      setNotesError(
+        error instanceof Error ? error.message : "Không thể lưu ghi chú.",
+      );
+    } finally {
+      setNoteSaving(false);
+    }
+  };
+
+  const deleteLessonNote = async (note: LessonNote) => {
+    const token = getAccessToken();
+    if (!token) return;
+    if (!window.confirm("Xóa ghi chú này?")) return;
+    setNoteSaving(true);
+    setNotesError("");
+    try {
+      const response = await fetch(
+        `http://localhost:8080/api/lessons/${note.lessonId}/notes/${note.id}`,
+        {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      );
+      if (!response.ok && response.status !== 204) {
+        const body = await response.json().catch(() => null);
+        throw new Error(
+          body?.message || body?.error || "Không thể xóa ghi chú.",
+        );
+      }
+      await fetchCourseNotes();
+      if (String(editingNoteId) === String(note.id)) closeNoteDraft();
+    } catch (error) {
+      setNotesError(
+        error instanceof Error ? error.message : "Không thể xóa ghi chú.",
+      );
+    } finally {
+      setNoteSaving(false);
+    }
+  };
+
+  const seekToLessonNote = (note: LessonNote) => {
+    const targetLesson = lessons.find(
+      (lesson) => String(lesson.id) === String(note.lessonId),
+    );
+    const ts = Number(note.videoTimestampSeconds || 0);
+    if (
+      targetLesson &&
+      String(activeLessonData?.id) !== String(targetLesson.id)
+    ) {
+      handleSelectLesson(targetLesson);
+      window.setTimeout(() => seekVideoTo(ts), 700);
+    } else {
+      seekVideoTo(ts);
+    }
+  };
+
+  const activeLessonNotes = courseNotes.filter(
+    (note) => String(note.lessonId) === String(activeLessonData?.id ?? ""),
+  );
+  const filteredCourseNotes = [...courseNotes]
+    .filter((note) =>
+      noteFilterChapterId === "all"
+        ? true
+        : String(note.chapterId) === noteFilterChapterId,
+    )
+    .sort((a, b) => {
+      const at = new Date(a.createdAt ?? 0).getTime();
+      const bt = new Date(b.createdAt ?? 0).getTime();
+      return noteSortOrder === "oldest" ? at - bt : bt - at;
+    });
 
   const handleProgressMouseMove = (
     event: React.MouseEvent<HTMLInputElement>,
@@ -1970,7 +2198,11 @@ export default function LessonPage({
       const fileBlob = await response.blob();
       const objectUrl = URL.createObjectURL(fileBlob);
       if (action === "view") {
-        setActivePdf({ url: objectUrl, fileName: attachment.fileName, attachment });
+        setActivePdf({
+          url: objectUrl,
+          fileName: attachment.fileName,
+          attachment,
+        });
       } else {
         const link = document.createElement("a");
         link.href = objectUrl;
@@ -2231,13 +2463,17 @@ export default function LessonPage({
                                     <HelpCircle
                                       className={`size-3.5 shrink-0 ${isActive ? "text-white" : "text-blue-500"}`}
                                     />
+                                  ) : ["ARTICLE", "DOCUMENT"].includes(
+                                      lesson.lessonType ?? "",
+                                    ) ? (
+                                    <BookOpen
+                                      className={`size-3.5 shrink-0 ${isActive ? "text-white" : "text-blue-500"}`}
+                                    />
                                   ) : [
-                                      "ARTICLE",
-                                      "DOCUMENT",
                                       "CODE_PRACTICE",
                                       "DOCUMENT_AND_CODING",
                                     ].includes(lesson.lessonType ?? "") ? (
-                                    <FileText
+                                    <Code2
                                       className={`size-3.5 shrink-0 ${isActive ? "text-white" : "text-blue-500"}`}
                                     />
                                   ) : (
@@ -2355,7 +2591,8 @@ export default function LessonPage({
                         [lessonId]: {
                           status: "COMPLETED" as const,
                           lastPlaybackTime:
-                            lessonProgressRef.current[lessonId]?.lastPlaybackTime ?? 0,
+                            lessonProgressRef.current[lessonId]
+                              ?.lastPlaybackTime ?? 0,
                         },
                       };
                       lessonProgressRef.current = updatedProgress;
@@ -2481,31 +2718,41 @@ export default function LessonPage({
                               </div>
                             )}
 
-                            {isReviewMode &&
-                              videoDuration > 0 &&
-                              interactiveQuestions.length > 0 && (
-                                <div className="pointer-events-none absolute inset-x-4 bottom-3 z-20 h-7">
-                                  {interactiveQuestions.map((question) => (
-                                    <button
-                                      key={question.id}
-                                      type="button"
-                                      title={
-                                        question.answeredCorrectly
-                                          ? "Bạn đã trả lời đúng câu hỏi này ở lần học trước"
-                                          : undefined
-                                      }
-                                      aria-label={`Đến câu hỏi tại phút ${Math.floor(question.videoTimestamp / 60)} giây ${question.videoTimestamp % 60}`}
-                                      onClick={() =>
-                                        openInteractiveQuestionReview(question)
-                                      }
-                                      className="pointer-events-auto absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-amber-400 shadow cursor-pointer"
-                                      style={{
-                                        left: `${Math.min(100, Math.max(0, (question.videoTimestamp / videoDuration) * 100))}%`,
-                                      }}
-                                    />
-                                  ))}
-                                </div>
-                              )}
+                            {videoDuration > 0 &&
+                              (() => {
+                                const reviewableQuestions = isReviewMode
+                                  ? interactiveQuestions
+                                  : interactiveQuestions.filter(
+                                      (question) => question.answeredCorrectly,
+                                    );
+                                if (reviewableQuestions.length === 0)
+                                  return null;
+                                return (
+                                  <div className="pointer-events-none absolute inset-x-4 bottom-3 z-20 h-7">
+                                    {reviewableQuestions.map((question) => (
+                                      <button
+                                        key={question.id}
+                                        type="button"
+                                        title={
+                                          question.answeredCorrectly
+                                            ? "Bạn đã trả lời đúng câu hỏi này, bấm để xem lại"
+                                            : "Xem lại câu hỏi trong video"
+                                        }
+                                        aria-label={`Đến câu hỏi tại phút ${Math.floor(question.videoTimestamp / 60)} giây ${question.videoTimestamp % 60}`}
+                                        onClick={() =>
+                                          openInteractiveQuestionReview(
+                                            question,
+                                          )
+                                        }
+                                        className="pointer-events-auto absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-amber-400 shadow cursor-pointer"
+                                        style={{
+                                          left: `${Math.min(100, Math.max(0, (question.videoTimestamp / videoDuration) * 100))}%`,
+                                        }}
+                                      />
+                                    ))}
+                                  </div>
+                                );
+                              })()}
 
                             {reviewInteractiveQuestion && (
                               <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/85 p-6 text-white backdrop-blur-sm animate-in fade-in">
@@ -2549,75 +2796,173 @@ export default function LessonPage({
                                 </div>
                               </div>
                             )}
-                          </div>
-
-                          {activeInteractiveQuestion && (
-                            <section
-                              aria-labelledby="video-question-title"
-                              className="w-full rounded-2xl border border-amber-200 bg-white p-4 shadow-md animate-in fade-in sm:p-6"
-                            >
-                              <p className="text-[10px] font-bold uppercase tracking-wider text-amber-700">
-                                Câu hỏi kiểm tra nhanh trong video
-                              </p>
-                              <h3
-                                id="video-question-title"
-                                className="mt-2 text-sm font-bold leading-6 text-slate-900"
-                              >
-                                {activeInteractiveQuestion.questionText}
-                              </h3>
-                              <div className="mt-4 grid gap-2">
-                                {activeInteractiveQuestion.options.map(
-                                  (opt) => (
-                                    <button
-                                      key={opt.id}
-                                      type="button"
-                                      disabled={isSubmittingInteractiveAnswer}
-                                      onClick={() =>
-                                        void handleInteractiveAnswer(opt.id)
-                                      }
-                                      className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-left text-xs font-semibold text-slate-800 transition hover:border-blue-300 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-60"
+                            {isNoteDraftOpen && (
+                              <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[1px]">
+                                <div className="w-full max-w-lg rounded-2xl border border-amber-200 bg-white p-4 shadow-2xl">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <p className="text-xs font-bold text-slate-800">
+                                      {editingNoteId
+                                        ? "Sửa ghi chú"
+                                        : "Thêm ghi chú"}{" "}
+                                      tại{" "}
+                                      <span className="text-amber-700">
+                                        {formatVideoTime(noteDraftTimestamp)}
+                                      </span>
+                                    </p>
+                                    <div className="flex items-center gap-2">
+                                      <label className="text-[11px] text-slate-600">
+                                        Giây
+                                      </label>
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        value={noteDraftTimestamp}
+                                        onChange={(e) =>
+                                          setNoteDraftTimestamp(
+                                            Math.max(
+                                              0,
+                                              Number(e.target.value || 0),
+                                            ),
+                                          )
+                                        }
+                                        className="h-8 w-24 rounded-lg border border-slate-200 bg-white px-2 text-xs"
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={closeNoteDraft}
+                                        className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+                                        aria-label="Đóng ghi chú"
+                                        title="Đóng"
+                                      >
+                                        <X className="size-4" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                  <textarea
+                                    value={noteDraftContent}
+                                    onChange={(e) =>
+                                      setNoteDraftContent(e.target.value)
+                                    }
+                                    placeholder="Nhập nội dung ghi chú..."
+                                    className="mt-3 min-h-28 w-full rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-700 outline-none focus:border-amber-400"
+                                    maxLength={2000}
+                                    autoFocus
+                                  />
+                                  <div className="mt-3 flex items-center justify-between gap-2">
+                                    <span className="text-[10px] text-slate-400">
+                                      {noteDraftContent.length}/2000
+                                    </span>
+                                    <div className="flex items-center gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={closeNoteDraft}
+                                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+                                      >
+                                        Hủy
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => void saveLessonNote()}
+                                        disabled={
+                                          noteSaving || !noteDraftContent.trim()
+                                        }
+                                        className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                      >
+                                        <Check className="size-3.5" />{" "}
+                                        {noteSaving
+                                          ? "Đang lưu..."
+                                          : "Lưu ghi chú"}
+                                      </button>
+                                    </div>
+                                  </div>
+                                  {notesError && (
+                                    <p
+                                      role="alert"
+                                      className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700"
                                     >
-                                      {opt.text}
-                                    </button>
-                                  ),
-                                )}
-                              </div>
-                              {interactiveAnswerFeedback && (
-                                <div
-                                  className={`mt-3 rounded-xl border p-3 text-xs leading-relaxed ${interactiveAnswerFeedback.correct ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-amber-200 bg-amber-50 text-amber-900"}`}
-                                  role="status"
-                                >
-                                  <p className="font-bold">
-                                    {interactiveAnswerFeedback.correct
-                                      ? "Chính xác!"
-                                      : "Chưa chính xác. Hãy thử lại."}
-                                  </p>
-                                  {interactiveAnswerFeedback.explanation && (
-                                    <p className="mt-1">
-                                      {interactiveAnswerFeedback.explanation}
+                                      {notesError}
                                     </p>
                                   )}
-                                  {interactiveAnswerFeedback.correct && (
-                                    <button
-                                      type="button"
-                                      onClick={continueAfterInteractiveQuestion}
-                                      className="mt-3 rounded-lg bg-emerald-600 px-3 py-2 font-semibold text-white hover:bg-emerald-700"
-                                    >
-                                      Tiếp tục video
-                                    </button>
-                                  )}
                                 </div>
-                              )}
-                              {interactiveAnswerError && (
-                                <p
-                                  role="alert"
-                                  className="mt-3 text-xs text-red-600"
+                              </div>
+                            )}
+
+                            {activeInteractiveQuestion && (
+                              <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm animate-in fade-in sm:p-6">
+                                <section
+                                  aria-labelledby="video-question-title"
+                                  className="max-h-full w-full max-w-xl overflow-y-auto rounded-2xl border border-amber-200 bg-white p-4 text-slate-900 shadow-2xl sm:p-6"
                                 >
-                                  {interactiveAnswerError}
-                                </p>
-                              )}
-                            </section>
-                          )}
+                                  <p className="text-[10px] font-bold uppercase tracking-wider text-amber-700">
+                                    Câu hỏi kiểm tra nhanh trong video
+                                  </p>
+                                  <h3
+                                    id="video-question-title"
+                                    className="mt-2 text-sm font-bold leading-6 text-slate-900"
+                                  >
+                                    {activeInteractiveQuestion.questionText}
+                                  </h3>
+                                  <div className="mt-4 grid gap-2">
+                                    {activeInteractiveQuestion.options.map(
+                                      (opt) => (
+                                        <button
+                                          key={opt.id}
+                                          type="button"
+                                          disabled={
+                                            isSubmittingInteractiveAnswer
+                                          }
+                                          onClick={() =>
+                                            void handleInteractiveAnswer(opt.id)
+                                          }
+                                          className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-left text-xs font-semibold text-slate-800 transition hover:border-blue-300 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-60"
+                                        >
+                                          {opt.text}
+                                        </button>
+                                      ),
+                                    )}
+                                  </div>
+                                  {interactiveAnswerFeedback && (
+                                    <div
+                                      className={`mt-3 rounded-xl border p-3 text-xs leading-relaxed ${interactiveAnswerFeedback.correct ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-amber-200 bg-amber-50 text-amber-900"}`}
+                                      role="status"
+                                    >
+                                      <p className="font-bold">
+                                        {interactiveAnswerFeedback.correct
+                                          ? "Chính xác!"
+                                          : "Chưa chính xác. Hãy thử lại."}
+                                      </p>
+                                      {interactiveAnswerFeedback.explanation && (
+                                        <p className="mt-1">
+                                          {
+                                            interactiveAnswerFeedback.explanation
+                                          }
+                                        </p>
+                                      )}
+                                      {interactiveAnswerFeedback.correct && (
+                                        <button
+                                          type="button"
+                                          onClick={
+                                            continueAfterInteractiveQuestion
+                                          }
+                                          className="mt-3 rounded-lg bg-emerald-600 px-3 py-2 font-semibold text-white hover:bg-emerald-700"
+                                        >
+                                          Tiếp tục video
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
+                                  {interactiveAnswerError && (
+                                    <p
+                                      role="alert"
+                                      className="mt-3 text-xs text-red-600"
+                                    >
+                                      {interactiveAnswerError}
+                                    </p>
+                                  )}
+                                </section>
+                              </div>
+                            )}
+                          </div>
 
                           {(youtubeId || mp4Url) && (
                             <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 shadow-xs">
@@ -2702,10 +3047,64 @@ export default function LessonPage({
                                   aria-label="Tua video trong phạm vi đã mở khóa"
                                   className="h-2 w-full cursor-pointer accent-blue-600 disabled:cursor-not-allowed"
                                 />
+                                {videoDuration > 0 &&
+                                  activeLessonNotes.map((note) => {
+                                    const left = Math.min(
+                                      100,
+                                      Math.max(
+                                        0,
+                                        (Number(
+                                          note.videoTimestampSeconds || 0,
+                                        ) /
+                                          Math.max(1, videoDuration)) *
+                                          100,
+                                      ),
+                                    );
+                                    return (
+                                      <button
+                                        key={note.id}
+                                        type="button"
+                                        title={`Ghi chú ${formatVideoTime(Number(note.videoTimestampSeconds || 0))}: ${note.content}`}
+                                        onClick={() => {
+                                          seekToLessonNote(note);
+                                          openNoteDraft(undefined, note);
+                                        }}
+                                        className="absolute -top-1.5 z-20 -translate-x-1/2 text-amber-500 hover:text-amber-600"
+                                        style={{ left: `${left}%` }}
+                                      >
+                                        <StickyNote className="size-3.5 fill-amber-100" />
+                                      </button>
+                                    );
+                                  })}
                               </div>
                               <span className="w-11 shrink-0 text-[11px] tabular-nums text-slate-500">
                                 {formatVideoTime(videoDuration)}
                               </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (isNoteDraftOpen) closeNoteDraft();
+                                  else openNoteDraft(getCurrentNoteTimestamp());
+                                }}
+                                disabled={!isLoggedIn}
+                                aria-label={
+                                  isNoteDraftOpen
+                                    ? "Đóng ghi chú"
+                                    : "Thêm ghi chú tại thời điểm hiện tại"
+                                }
+                                title={
+                                  isNoteDraftOpen
+                                    ? "Đóng ghi chú"
+                                    : "Thêm ghi chú tại thời điểm hiện tại"
+                                }
+                                className={`flex size-9 shrink-0 items-center justify-center rounded-lg disabled:cursor-not-allowed disabled:opacity-40 ${
+                                  isNoteDraftOpen
+                                    ? "bg-amber-100 text-amber-700"
+                                    : "text-amber-600 hover:bg-amber-50 hover:text-amber-700"
+                                }`}
+                              >
+                                <StickyNote className="size-4" />
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => seekVideoBy(-5)}
@@ -2789,22 +3188,41 @@ export default function LessonPage({
 
                         {/* ACTION BAR: ĐÓNG/MỞ TÀI LIỆU & BẬT WORKSPACE CODE */}
                         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
-                          <button
-                            onClick={() => setIsDocsOpen(!isDocsOpen)}
-                            className="flex items-center gap-2 text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 hover:bg-blue-50 hover:text-blue-600 px-4 py-2.5 rounded-xl transition cursor-pointer"
-                          >
-                            <FileText className="size-4 text-blue-600" />
-                            <span>
-                              {isDocsOpen
-                                ? "Ẩn Tài liệu & Source Code"
-                                : "Xem Tài liệu & Source Code đính kèm"}
-                            </span>
-                            {isDocsOpen ? (
-                              <ChevronUp className="size-4" />
-                            ) : (
-                              <ChevronDown className="size-4" />
-                            )}
-                          </button>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              onClick={() => setIsDocsOpen(!isDocsOpen)}
+                              className="flex items-center gap-2 text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 hover:bg-blue-50 hover:text-blue-600 px-4 py-2.5 rounded-xl transition cursor-pointer"
+                            >
+                              <FileText className="size-4 text-blue-600" />
+                              <span>
+                                {isDocsOpen
+                                  ? "Ẩn Tài liệu & Source Code"
+                                  : "Xem Tài liệu & Source Code đính kèm"}
+                              </span>
+                              {isDocsOpen ? (
+                                <ChevronUp className="size-4" />
+                              ) : (
+                                <ChevronDown className="size-4" />
+                              )}
+                            </button>
+                            <button
+                              onClick={() => {
+                                setIsNotesPanelOpen(!isNotesPanelOpen);
+                                setNotesError("");
+                              }}
+                              className={`flex items-center gap-2 text-xs font-bold px-4 py-2.5 rounded-xl border transition cursor-pointer ${
+                                isNotesPanelOpen
+                                  ? "bg-amber-50 text-amber-700 border-amber-200"
+                                  : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-amber-50 hover:text-amber-700 hover:border-amber-200"
+                              }`}
+                            >
+                              <StickyNote className="size-4 text-amber-600" />
+                              <span>Ghi chú</span>
+                              <span className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] text-slate-600 border border-slate-200">
+                                {courseNotes.length}
+                              </span>
+                            </button>
+                          </div>
 
                           <button
                             onClick={() =>
@@ -2824,6 +3242,184 @@ export default function LessonPage({
                             </span>
                           </button>
                         </div>
+
+                        {isNotesPanelOpen && (
+                          <div className="rounded-2xl border border-amber-200/80 bg-white p-5 shadow-xs flex flex-col gap-4 animate-in fade-in duration-200">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
+                                <StickyNote className="size-4 text-amber-600" />{" "}
+                                Ghi chú bài học
+                              </h3>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    openNoteDraft(getCurrentNoteTimestamp())
+                                  }
+                                  disabled={!isLoggedIn}
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  <StickyNote className="size-3.5" /> Thêm ghi
+                                  chú
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setIsNotesPanelOpen(false)}
+                                  className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+                                  aria-label="Đóng ghi chú"
+                                >
+                                  <X className="size-4" />
+                                </button>
+                              </div>
+                            </div>
+
+                            {!isLoggedIn ? (
+                              <p className="text-xs text-slate-500">
+                                Đăng nhập để tạo và xem ghi chú của bạn.
+                              </p>
+                            ) : (
+                              <>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <label className="text-[11px] font-semibold text-slate-600">
+                                    Chương
+                                  </label>
+                                  <select
+                                    value={noteFilterChapterId}
+                                    onChange={(e) =>
+                                      setNoteFilterChapterId(e.target.value)
+                                    }
+                                    className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-700 outline-none focus:border-amber-400"
+                                  >
+                                    <option value="all">Tất cả chương</option>
+                                    {(course?.chapters ?? []).map((chapter) => (
+                                      <option
+                                        key={String(chapter.id)}
+                                        value={String(chapter.id)}
+                                      >
+                                        {chapter.title}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <label className="text-[11px] font-semibold text-slate-600 ml-1">
+                                    Sắp xếp
+                                  </label>
+                                  <select
+                                    value={noteSortOrder}
+                                    onChange={(e) =>
+                                      setNoteSortOrder(
+                                        e.target.value as "newest" | "oldest",
+                                      )
+                                    }
+                                    className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-700 outline-none focus:border-amber-400"
+                                  >
+                                    <option value="newest">Mới nhất</option>
+                                    <option value="oldest">Cũ nhất</option>
+                                  </select>
+                                  <span className="ml-auto text-[11px] text-slate-500">
+                                    {filteredCourseNotes.length} ghi chú
+                                  </span>
+                                </div>
+
+                                {isNoteDraftOpen && (
+                                  <p className="rounded-lg border border-amber-200 bg-amber-50/50 px-3 py-2 text-xs text-amber-800">
+                                    Đang {editingNoteId ? "sửa" : "nhập"} ghi
+                                    chú tại{" "}
+                                    {formatVideoTime(noteDraftTimestamp)} trong
+                                    form nổi trên video. Lưu hoặc đóng form để
+                                    tiếp tục.
+                                  </p>
+                                )}
+
+                                {notesError && (
+                                  <p
+                                    role="alert"
+                                    className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700"
+                                  >
+                                    {notesError}
+                                  </p>
+                                )}
+
+                                {notesLoading ? (
+                                  <p className="text-xs text-slate-500">
+                                    Đang tải ghi chú...
+                                  </p>
+                                ) : filteredCourseNotes.length === 0 ? (
+                                  <p className="rounded-xl bg-slate-50 px-4 py-5 text-center text-xs text-slate-500">
+                                    Chưa có ghi chú nào. Bấm biểu tượng ghi chú
+                                    trên thanh video để thêm ghi chú tại thời
+                                    điểm hiện tại.
+                                  </p>
+                                ) : (
+                                  <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+                                    {filteredCourseNotes.map((note) => (
+                                      <div
+                                        key={String(note.id)}
+                                        className={`rounded-xl border p-3 transition ${
+                                          String(editingNoteId) ===
+                                          String(note.id)
+                                            ? "border-amber-300 bg-amber-50/30"
+                                            : "border-slate-200 bg-white hover:border-amber-200"
+                                        }`}
+                                      >
+                                        <div className="flex items-start justify-between gap-3">
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              seekToLessonNote(note);
+                                            }}
+                                            className="min-w-0 flex-1 text-left"
+                                          >
+                                            <div className="flex flex-wrap items-center gap-2">
+                                              <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700">
+                                                {formatVideoTime(
+                                                  Number(
+                                                    note.videoTimestampSeconds ||
+                                                      0,
+                                                  ),
+                                                )}
+                                              </span>
+                                              <span className="text-[10px] font-semibold text-slate-500 truncate">
+                                                {note.chapterTitle} ·{" "}
+                                                {note.lessonName}
+                                              </span>
+                                            </div>
+                                            <p className="mt-1.5 text-xs leading-relaxed text-slate-700 whitespace-pre-wrap wrap-break-word">
+                                              {note.content}
+                                            </p>
+                                          </button>
+                                          <div className="flex shrink-0 items-center gap-1">
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                openNoteDraft(undefined, note)
+                                              }
+                                              className="rounded-lg p-1.5 text-slate-500 hover:bg-blue-50 hover:text-blue-600"
+                                              aria-label="Sửa ghi chú"
+                                              title="Sửa ghi chú"
+                                            >
+                                              <Pencil className="size-3.5" />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                void deleteLessonNote(note)
+                                              }
+                                              className="rounded-lg p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600"
+                                              aria-label="Xóa ghi chú"
+                                              title="Xóa ghi chú"
+                                            >
+                                              <Trash2 className="size-3.5" />
+                                            </button>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        )}
 
                         {/* COLLAPSIBLE ACCORDION: TÀI LIỆU VÀ SOURCE CODE */}
                         {isDocsOpen && (
@@ -2865,13 +3461,20 @@ export default function LessonPage({
                       <section className="flex min-w-0 flex-col gap-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
                         <header className="flex items-center justify-between gap-3 border-b border-slate-100 pb-4">
                           <div className="flex items-center gap-2">
-                            <FileText className="size-5 text-blue-600" />
+                            {["CODE_PRACTICE", "DOCUMENT_AND_CODING"].includes(
+                              activeLessonType,
+                            ) ? (
+                              <Code2 className="size-5 text-blue-600" />
+                            ) : (
+                              <BookOpen className="size-5 text-blue-600" />
+                            )}
                             <h2 className="text-sm font-bold text-slate-900">
-                              {activeLessonType === "DOCUMENT_AND_CODING"
+                              {[
+                                "CODE_PRACTICE",
+                                "DOCUMENT_AND_CODING",
+                              ].includes(activeLessonType)
                                 ? "Tài liệu và thực hành"
-                                : activeLessonType === "CODE_PRACTICE"
-                                  ? "Bài thực hành"
-                                  : "Tài liệu bài học"}
+                                : "Bài đọc và tài liệu"}
                             </h2>
                           </div>
                           {activeLessonType === "ARTICLE" && (
@@ -2896,14 +3499,17 @@ export default function LessonPage({
                             onScroll={handleArticleScroll}
                             className="max-h-[70vh] overflow-y-auto rounded-xl border border-slate-100 p-4"
                           >
-                            <LessonContent content={activeLessonData?.content} />
+                            <LessonContent
+                              content={activeLessonData?.content}
+                            />
                           </div>
                         ) : (
                           <LessonContent content={activeLessonData?.content} />
                         )}
                         {activeLessonType === "ARTICLE" && (
                           <p className="text-xs text-slate-500">
-                            Bài đọc sẽ tự đánh dấu hoàn thành khi bạn đọc đến 85% và dừng cuộn ít nhất 3 giây.
+                            Bài đọc sẽ tự đánh dấu hoàn thành khi bạn đọc đến
+                            85% và dừng cuộn ít nhất 3 giây.
                           </p>
                         )}
                         <LessonAttachments
@@ -2980,7 +3586,10 @@ export default function LessonPage({
               </div>
 
               {progressSaveError && (
-                <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-xs text-red-700">
+                <p
+                  role="alert"
+                  className="rounded-lg bg-red-50 px-4 py-3 text-xs text-red-700"
+                >
                   {progressSaveError}
                 </p>
               )}

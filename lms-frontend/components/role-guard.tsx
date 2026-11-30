@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ApiError, apiRequest } from "@/lib/api";
 import { clearAuthSession, getAccessToken } from "@/lib/auth-session";
@@ -14,6 +14,13 @@ const roleHome: Record<Role, string> = {
   ADMIN: "/admin/dashboard",
 };
 
+function isCachedAuthorized(requiredRole: Exclude<Role, "STUDENT">): boolean {
+  if (typeof window === "undefined") return false;
+  const token = getAccessToken();
+  const cachedRole = window.sessionStorage.getItem("userRole");
+  return Boolean(token && cachedRole === requiredRole);
+}
+
 export function RoleGuard({
   requiredRole,
   children,
@@ -26,14 +33,6 @@ export function RoleGuard({
   const [authorized, setAuthorized] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useLayoutEffect(() => {
-    const token = getAccessToken();
-    const cachedRole = window.sessionStorage.getItem("userRole");
-    if (token && cachedRole === requiredRole) {
-      setAuthorized(true);
-    }
-  }, [requiredRole]);
-
   useEffect(() => {
     let active = true;
     const token = getAccessToken();
@@ -44,14 +43,24 @@ export function RoleGuard({
       };
     }
 
+    const cachedRole = window.sessionStorage.getItem("userRole");
+    if (cachedRole === requiredRole) {
+      setAuthorized(true);
+    } else {
+      setAuthorized(false);
+    }
+
     apiRequest<CurrentUser>("/api/users/me")
       .then((user) => {
         if (!active) return;
         if (user.role !== requiredRole) {
+          clearAuthSession();
           router.replace(roleHome[user.role] ?? "/dashboard");
           return;
         }
+        window.sessionStorage.setItem("userRole", user.role);
         setAuthorized(true);
+        setError(null);
       })
       .catch((cause: unknown) => {
         if (!active) return;
@@ -60,7 +69,9 @@ export function RoleGuard({
           router.replace(`/auth?returnUrl=${encodeURIComponent(pathname)}`);
           return;
         }
-        setError(cause instanceof Error ? cause.message : "Không thể xác minh quyền truy cập.");
+        if (cachedRole !== requiredRole) {
+          setError(cause instanceof Error ? cause.message : "Không thể xác minh quyền truy cập.");
+        }
       });
 
     return () => {
