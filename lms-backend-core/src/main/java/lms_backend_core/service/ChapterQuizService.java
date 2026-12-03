@@ -181,7 +181,11 @@ public class ChapterQuizService {
 
     private List<QuestionBank> questionsForQuiz(Quiz quiz) {
         if (quiz.getSelectionMode() == Quiz.QuestionSelectionMode.MANUAL) {
-            return quiz.getQuestions() == null ? new ArrayList<>() : new ArrayList<>(quiz.getQuestions());
+            return quiz.getQuestions() == null
+                    ? new ArrayList<>()
+                    : quiz.getQuestions().stream()
+                            .filter(question -> !question.isArchived())
+                            .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
         }
         Course course = quiz.getLesson().getChapter().getCourse();
         return questionRepository.findAvailableForCourse(course.getTeacher().getId(), course.getId());

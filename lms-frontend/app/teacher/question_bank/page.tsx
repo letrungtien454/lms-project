@@ -13,7 +13,7 @@ import {
   Edit3,
   Edit,
 } from "lucide-react";
-import { apiRequest } from "@/lib/api";
+import { ApiError, apiRequest } from "@/lib/api";
 
 // --- TYPES KHỚP DATABASE SCHEMA & PAGE_2.TSX ---
 type Course = { id: number; title: string };
@@ -297,7 +297,9 @@ export default function QuestionBankPage() {
 
   // --- XÓA CÂU HỎI ĐƠN LẺ ---
   const handleRemove = async (id: number) => {
-    if (!window.confirm("Xóa câu hỏi này khỏi ngân hàng?")) return;
+    if (!window.confirm(
+      "Xóa câu hỏi này khỏi ngân hàng? Câu hỏi sẽ được gỡ khỏi cấu hình quiz và mốc video đang dùng. Câu đã có trong lượt thi sẽ được giữ lại để bảo toàn lịch sử.",
+    )) return;
     setError("");
     setNotice("");
     try {
@@ -306,14 +308,22 @@ export default function QuestionBankPage() {
       setNotice("Đã xóa câu hỏi thành công.");
       await loadData();
     } catch (cause: any) {
-      setError(cause instanceof Error ? cause.message : "Không xóa được câu hỏi.");
+      setError(
+        cause instanceof ApiError && cause.status === 409
+          ? cause.message
+          : cause instanceof Error
+            ? cause.message
+            : "Không xóa được câu hỏi.",
+      );
     }
   };
 
   // --- XÓA CÁC CÂU HỎI ĐÃ CHỌN ---
   const handleRemoveSelected = async () => {
     if (selectedIds.length === 0) return;
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa ${selectedIds.length} câu hỏi đã chọn?`)) return;
+    if (!window.confirm(
+      `Bạn có chắc chắn muốn xóa ${selectedIds.length} câu hỏi đã chọn? Câu hỏi sẽ được gỡ khỏi cấu hình quiz và mốc video đang dùng; câu đã có trong lượt thi sẽ được giữ lại để bảo toàn lịch sử.`,
+    )) return;
 
     setError("");
     setNotice("");
@@ -324,7 +334,11 @@ export default function QuestionBankPage() {
         await apiRequest(`/api/teacher/question-bank/${id}`, { method: "DELETE" });
         deletedIds.push(id);
       } catch (cause) {
-        failures.push(cause instanceof Error ? cause.message : `Không xóa được câu hỏi #${id}.`);
+        failures.push(
+          `Câu hỏi #${id}: ${
+            cause instanceof Error ? cause.message : "không xóa được."
+          }`,
+        );
       }
     }
     if (deletedIds.length > 0) {

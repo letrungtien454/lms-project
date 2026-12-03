@@ -44,6 +44,8 @@ public class TeacherContentController {
     private final ChapterQuizQuestionRepository questionRepository;
     private final QuizRepository quizRepository;
     private final VideoInteractiveQuestionRepository videoQuestionRepository;
+    private final VideoInteractiveQuestionAttemptRepository videoQuestionAttemptRepository;
+    private final ChapterQuizAttemptRepository quizAttemptRepository;
     private final UploadResourceConfig uploadResourceConfig;
     private final AuditLogService auditLogService;
 
@@ -277,7 +279,10 @@ public class TeacherContentController {
         List<QuestionBank> questions = courseId == null
                 ? questionRepository.findAllByTeacherIdOrderByCreatedAtDesc(teacher.getId())
                 : questionRepository.findAvailableForCourse(teacher.getId(), courseId);
-        return questions.stream().map(TeacherContentDtos.QuestionView::from).toList();
+        return questions.stream()
+                .filter(question -> !question.isArchived())
+                .map(TeacherContentDtos.QuestionView::from)
+                .toList();
     }
 
     @PostMapping("/question-bank")
@@ -309,7 +314,7 @@ public class TeacherContentController {
             HttpServletRequest request) {
         User teacher = currentTeacher(authentication);
         QuestionBank question = questionRepository.findById(questionId)
-                .filter(value -> value.getTeacherId().equals(teacher.getId()))
+                .filter(value -> value.getTeacherId().equals(teacher.getId()) && !value.isArchived())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Question not found."));
         if (input.courseId() != null)
             requireOwnedCourse(input.courseId(), authentication);
@@ -330,18 +335,63 @@ public class TeacherContentController {
             HttpServletRequest request) {
         User teacher = currentTeacher(authentication);
         QuestionBank question = questionRepository.findById(questionId)
-                .filter(value -> value.getTeacherId().equals(teacher.getId()))
+                .filter(value -> value.getTeacherId().equals(teacher.getId()) && !value.isArchived())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Question not found."));
         try {
-            questionRepository.delete(question);
-            questionRepository.flush();
+            boolean usedInQuizAttempts = quizAttemptRepository.existsByQuestionId(questionId);
+            boolean usedInVideoAttempts = videoQuestionAttemptRepository
+                    .existsByInteractiveQuestion_Question_Id(questionId);
+            unlinkQuestionFromQuizzes(question, teacher.getId());
+            if (!usedInVideoAttempts) {
+                videoQuestionRepository.deleteAllByQuestion_Id(questionId);
+            }
+            if (usedInQuizAttempts || usedInVideoAttempts) {
+                question.setArchived(true);
+                questionRepository.save(question);
+            } else {
+                questionRepository.delete(question);
+                questionRepository.flush();
+            }
         } catch (DataAccessException exception) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Câu hỏi đang được sử dụng trong bài kiểm tra nên không thể xóa. Hãy gỡ câu hỏi khỏi bài kiểm tra trước.",
+                    "Không thể xóa câu hỏi vì dữ liệu lịch sử vẫn đang tham chiếu đến câu hỏi này.",
                     exception);
         }
         auditLogService.record(authentication, request, "Xóa câu hỏi", "Question #" + questionId, "WARNING");
+    }
+
+    private void unlinkQuestionFromQuizzes(QuestionBank question, Long teacherId) {
+        List<Quiz> quizzes = quizRepository.findAllForTeacher(teacherId);
+        for (Quiz quiz : quizzes) {
+            List<QuestionBank> quizQuestions = quiz.getQuestions();
+            boolean removed = quizQuestions != null && quizQuestions.removeIf(
+                    quizQuestion -> quizQuestion.getId().equals(question.getId()));
+            Long courseId = quiz.getLesson().getChapter().getCourse().getId();
+            boolean availableToQuizCourse = question.getCourseId() == null
+                    || question.getCourseId().equals(courseId);
+            if (quiz.getSelectionMode() == Quiz.QuestionSelectionMode.MANUAL) {
+                if (!removed)
+                    continue;
+                int remainingQuestionCount = quizQuestions.size();
+                if (remainingQuestionCount == 0) {
+                    quizRepository.delete(quiz);
+                } else {
+                    quiz.setQuestionCount(remainingQuestionCount);
+                    quizRepository.save(quiz);
+                }
+            } else if (availableToQuizCourse) {
+                int availableCountAfterDeletion = questionRepository.findAvailableForCourse(teacherId, courseId).size()
+                        - 1;
+                int adjustedQuestionCount = Math.min(quiz.getQuestionCount(), availableCountAfterDeletion);
+                if (adjustedQuestionCount < 1) {
+                    quizRepository.delete(quiz);
+                } else if (adjustedQuestionCount != quiz.getQuestionCount()) {
+                    quiz.setQuestionCount(adjustedQuestionCount);
+                    quizRepository.save(quiz);
+                }
+            }
+        }
     }
 
     @PutMapping("/lessons/{lessonId}/quiz")
@@ -363,7 +413,8 @@ public class TeacherContentController {
         }
         Quiz quiz = quizRepository.findByLessonId(lessonId).orElseGet(Quiz::new);
         Quiz.QuestionSelectionMode selectionMode = input.selectionMode() == null
-                ? Quiz.QuestionSelectionMode.RANDOM : input.selectionMode();
+                ? Quiz.QuestionSelectionMode.RANDOM
+                : input.selectionMode();
         int questionCount = selectionMode == Quiz.QuestionSelectionMode.MANUAL
                 ? questions.size()
                 : input.questionCount() == null ? 10 : input.questionCount();
@@ -395,6 +446,7 @@ public class TeacherContentController {
             Authentication authentication) {
         requireOwnedLesson(lessonId, authentication);
         return videoQuestionRepository.findAllByLessonIdOrderByVideoTimestampAscIdAsc(lessonId).stream()
+                .filter(item -> !item.getQuestion().isArchived())
                 .map(item -> TeacherContentDtos.VideoQuestionView.from(
                         item.getId(),
                         item.getQuestion().getId(),
@@ -439,6 +491,13 @@ public class TeacherContentController {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "Questions must belong to this teacher and course.");
         }
+        if (questions.stream().anyMatch(question -> !"MULTIPLE_CHOICE".equals(question.getQuestionType()))) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Video questions must be multiple-choice questions.");
+        }
+        if (questions.stream().anyMatch(QuestionBank::isArchived)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Archived questions cannot be added to videos.");
+        }
         List<VideoInteractiveQuestion> existing = videoQuestionRepository
                 .findAllByLessonIdOrderByVideoTimestampAscIdAsc(lesson.getId());
         Map<Long, VideoInteractiveQuestion> existingByQuestionId = existing.stream()
@@ -447,7 +506,8 @@ public class TeacherContentController {
                         item -> item));
         Set<Long> retainedQuestionIds = new HashSet<>(questionIds);
         videoQuestionRepository.deleteAll(existing.stream()
-                .filter(item -> !retainedQuestionIds.contains(item.getQuestion().getId()))
+                .filter(item -> !item.getQuestion().isArchived()
+                        && !retainedQuestionIds.contains(item.getQuestion().getId()))
                 .toList());
         List<VideoInteractiveQuestion> saved = inputs.stream().map(input -> {
             VideoInteractiveQuestion interactiveQuestion = existingByQuestionId.get(input.questionId());
@@ -455,7 +515,9 @@ public class TeacherContentController {
                 interactiveQuestion = new VideoInteractiveQuestion();
                 interactiveQuestion.setLesson(lesson);
                 interactiveQuestion.setQuestion(questions.stream()
-                        .filter(question -> question.getId().equals(input.questionId())).findFirst().orElseThrow());
+                        .filter(question -> question.getId().equals(input.questionId()))
+                        .findFirst()
+                        .orElseThrow());
             }
             interactiveQuestion.setVideoTimestamp(input.videoTimestamp() == null ? 0 : input.videoTimestamp());
             return interactiveQuestion;
@@ -463,9 +525,13 @@ public class TeacherContentController {
         return videoQuestionRepository.saveAll(saved).stream()
                 .sorted(Comparator.comparing(VideoInteractiveQuestion::getVideoTimestamp)
                         .thenComparing(VideoInteractiveQuestion::getId))
-                .map(item -> TeacherContentDtos.VideoQuestionView.from(item.getId(),
-                item.getQuestion().getId(), item.getQuestion().getQuestionText(), item.getQuestion().getOptionsJson(),
-                item.getQuestion().getCorrectOption(), item.getVideoTimestamp()))
+                .map(item -> TeacherContentDtos.VideoQuestionView.from(
+                        item.getId(),
+                        item.getQuestion().getId(),
+                        item.getQuestion().getQuestionText(),
+                        item.getQuestion().getOptionsJson(),
+                        item.getQuestion().getCorrectOption(),
+                        item.getVideoTimestamp()))
                 .toList();
     }
 

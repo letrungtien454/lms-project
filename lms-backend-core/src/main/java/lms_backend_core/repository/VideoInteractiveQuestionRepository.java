@@ -14,4 +14,6 @@ public interface VideoInteractiveQuestionRepository extends JpaRepository<VideoI
 
     @EntityGraph(attributePaths = "question")
     Optional<VideoInteractiveQuestion> findByIdAndLessonId(Long id, Long lessonId);
+
+    void deleteAllByQuestion_Id(Long questionId);
 }

@@ -53,7 +53,12 @@ type Chapter = {
   orderIndex: number;
   lessons: Lesson[];
 };
-type Question = { id: number; questionText: string; courseId: number | null };
+type Question = {
+  id: number;
+  questionText: string;
+  courseId: number | null;
+  questionType: "MULTIPLE_CHOICE" | "ESSAY" | "CODE";
+};
 type VideoQuestionDraft = { questionId: number | null; minutes: string; seconds: string };
 
 type PendingNewLessonAttachment =
@@ -144,11 +149,8 @@ function formatFileSize(bytes: number | null) {
 }
 
 function buildVideoQuestionPayload(drafts: VideoQuestionDraft[]) {
-  const activeDrafts = drafts.filter(
-    (draft) => draft.questionId !== null || draft.minutes !== "0" || draft.seconds !== "0"
-  );
   const seenQuestionIds = new Set<number>();
-  return activeDrafts.map((draft) => {
+  return drafts.map((draft) => {
     const minutes = Number(draft.minutes);
     const seconds = Number(draft.seconds);
     if (draft.questionId === null) throw new Error("Hãy chọn câu hỏi cho từng mốc video đã thêm.");
@@ -172,6 +174,7 @@ export default function LessonManager() {
   const [questionsLoading, setQuestionsLoading] = useState(false);
   const [videoQuestionsLoading, setVideoQuestionsLoading] = useState(false);
   const [videoQuestionsLoadError, setVideoQuestionsLoadError] = useState(false);
+  const [videoQuestionsSaving, setVideoQuestionsSaving] = useState(false);
   
   const [quizConfig, setQuizConfig] = useState<QuizConfig>({
     title: "",
@@ -216,6 +219,10 @@ export default function LessonManager() {
   const lessonCount = chapters.reduce((total, chapter) => total + chapter.lessons.length, 0);
   const questionIds = useMemo(() => new Set(quizConfig.questionIds), [quizConfig.questionIds]);
   const newQuizQuestionIds = useMemo(() => new Set(newQuizConfig.questionIds), [newQuizConfig.questionIds]);
+  const videoQuestions = useMemo(
+    () => questions.filter((question) => question.questionType === "MULTIPLE_CHOICE"),
+    [questions],
+  );
 
   const loadCurriculum = useCallback(async (id: string, preferredLessonId?: number) => {
     if (!id) {
@@ -675,6 +682,32 @@ export default function LessonManager() {
       setError(cause instanceof Error ? cause.message : "Không lưu được bài học.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function saveVideoQuestionMarkers() {
+    if (!selectedLesson || lessonForm.lessonType !== "VIDEO") return;
+    setError("");
+    setNotice("");
+    let payload: ReturnType<typeof buildVideoQuestionPayload>;
+    try {
+      payload = buildVideoQuestionPayload(videoQuestionDrafts);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Thông tin mốc câu hỏi không hợp lệ.");
+      return;
+    }
+
+    setVideoQuestionsSaving(true);
+    try {
+      await apiRequest(`/api/teacher/lessons/${selectedLesson.id}/interactive-questions`, {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      });
+      setNotice("Đã lưu các câu hỏi và mốc thời gian video.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Không lưu được câu hỏi giữa video.");
+    } finally {
+      setVideoQuestionsSaving(false);
     }
   }
 
@@ -1299,7 +1332,7 @@ export default function LessonManager() {
                     )}
                   </div>
                   <button
-                    disabled={busy || videoQuestionsLoading || videoQuestionsLoadError}
+                    disabled={busy || videoQuestionsSaving || videoQuestionsLoading || videoQuestionsLoadError}
                     className="inline-flex h-10 items-center gap-2 rounded-xl bg-blue-600 px-5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
                   >
                     <Save size={16} /> {videoQuestionsLoading ? "Đang tải câu hỏi..." : "Lưu bài học"}
@@ -1313,16 +1346,27 @@ export default function LessonManager() {
                     <div>
                       <h3 className="text-sm font-bold text-slate-800">Câu hỏi xuất hiện trong video</h3>
                       <p className="mt-1 text-xs text-slate-500">
-                        Chọn câu hỏi và thời điểm video sẽ tạm dừng để hiển thị câu hỏi cho học viên. Lưu cùng nút “Lưu bài học”.
+                        Chọn câu trắc nghiệm và thời điểm video tạm dừng. Lưu mốc riêng, không cần lưu lại thông tin bài học.
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setVideoQuestionDrafts((current) => [...current, { ...emptyVideoQuestion }])}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 cursor-pointer"
-                    >
-                      <Plus size={15} /> Thêm mốc câu hỏi
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={videoQuestionsSaving || videoQuestionsLoading || videoQuestionsLoadError}
+                        onClick={() => setVideoQuestionDrafts((current) => [...current, { ...emptyVideoQuestion }])}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50 cursor-pointer"
+                      >
+                        <Plus size={15} /> Thêm mốc câu hỏi
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy || videoQuestionsSaving || videoQuestionsLoading || videoQuestionsLoadError || questionsLoading}
+                        onClick={() => void saveVideoQuestionMarkers()}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
+                      >
+                        <Save size={14} /> {videoQuestionsSaving ? "Đang lưu mốc..." : "Lưu mốc câu hỏi"}
+                      </button>
+                    </div>
                   </div>
                   {videoQuestionDrafts.map((draft, index) => {
                     const usedQuestionIds = new Set(
@@ -1351,7 +1395,7 @@ export default function LessonManager() {
                           className="h-10 min-w-0 rounded-lg border bg-white px-3 text-xs cursor-pointer"
                         >
                           <option value="">Chọn câu hỏi</option>
-                          {questions
+                          {videoQuestions
                             .filter((question) => !usedQuestionIds.has(question.id))
                             .map((question) => (
                               <option key={question.id} value={question.id}>
@@ -1419,13 +1463,23 @@ export default function LessonManager() {
                       Không lưu bài học khi chưa tải được câu hỏi hiện có, để tránh ghi đè dữ liệu. Hãy tải lại trang và thử lại.
                     </p>
                   )}
+                  {questionsLoading && (
+                    <p role="status" className="rounded-lg bg-slate-50 p-3.5 text-xs text-slate-500">
+                      Đang tải ngân hàng câu hỏi...
+                    </p>
+                  )}
+                  {!questionsLoading && videoQuestions.length === 0 && (
+                    <p className="rounded-lg bg-amber-50 p-3.5 text-xs text-amber-800">
+                      Chưa có câu hỏi trắc nghiệm trong ngân hàng. Tạo câu hỏi trắc nghiệm trước tại{" "}
+                      <Link href="/teacher/question_bank" className="font-semibold underline">
+                        Ngân hàng câu hỏi
+                      </Link>
+                      , rồi quay lại thêm mốc video.
+                    </p>
+                  )}
                   {videoQuestionDrafts.length === 0 && (
                     <p className="rounded-lg bg-slate-50 p-3.5 text-xs text-slate-500">
-                      Chưa có câu hỏi tương tác. Tạo câu hỏi trong{" "}
-                      <Link href="/teacher/question_bank" className="font-semibold text-blue-700 underline">
-                        ngân hàng câu hỏi
-                      </Link>
-                      , sau đó thêm mốc video tại đây.
+                      Chưa có mốc câu hỏi. Bấm “Thêm mốc câu hỏi”, chọn câu trắc nghiệm và thời điểm, rồi bấm “Lưu mốc câu hỏi”.
                     </p>
                   )}
                 </section>
@@ -2194,7 +2248,7 @@ export default function LessonManager() {
                                 className="h-10 min-w-0 rounded-lg border bg-white px-3 text-xs cursor-pointer"
                               >
                                 <option value="">Chọn câu hỏi</option>
-                                {questions
+                                {videoQuestions
                                   .filter((question) => !usedQuestionIds.has(question.id))
                                   .map((question) => (
                                     <option key={question.id} value={question.id}>
@@ -2255,9 +2309,9 @@ export default function LessonManager() {
                             Đang tải ngân hàng câu hỏi...
                           </p>
                         )}
-                        {!questionsLoading && questions.length === 0 && (
+                        {!questionsLoading && videoQuestions.length === 0 && (
                           <p className="rounded-lg bg-amber-50 p-3.5 text-xs text-amber-800">
-                            Chưa có câu hỏi trong ngân hàng. Tạo câu hỏi trước tại{" "}
+                            Chưa có câu hỏi trắc nghiệm trong ngân hàng. Tạo câu hỏi trắc nghiệm trước tại{" "}
                             <Link href="/teacher/question_bank" className="font-semibold underline">
                               Ngân hàng câu hỏi
                             </Link>

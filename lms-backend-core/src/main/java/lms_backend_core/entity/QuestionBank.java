@@ -54,6 +54,9 @@ public class QuestionBank {
     @Column(name = "created_at")
     private OffsetDateTime createdAt;
 
+    @Column(name = "is_archived", nullable = false)
+    private boolean archived;
+
     @PrePersist
     protected void onCreate() {
         if (createdAt == null) createdAt = OffsetDateTime.now();

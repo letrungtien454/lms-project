@@ -8,7 +8,6 @@ import lms_backend_core.entity.CourseStatus;
 import lms_backend_core.entity.Enrollment;
 import lms_backend_core.entity.LearningProgress;
 import lms_backend_core.entity.Notification;
-import lms_backend_core.entity.Review;
 import lms_backend_core.entity.User;
 import lms_backend_core.repository.*;
 import lms_backend_core.repository.SystemSettingRepository;

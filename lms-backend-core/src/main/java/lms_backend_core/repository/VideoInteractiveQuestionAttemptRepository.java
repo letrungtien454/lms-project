@@ -14,6 +14,8 @@ public interface VideoInteractiveQuestionAttemptRepository
 
     boolean existsByStudentIdAndInteractiveQuestionId(Long studentId, Long interactiveQuestionId);
 
+    boolean existsByInteractiveQuestion_Question_Id(Long questionId);
+
     boolean existsByStudentIdAndInteractiveQuestionIdAndIsCorrectTrue(
             Long studentId,
             Long interactiveQuestionId);

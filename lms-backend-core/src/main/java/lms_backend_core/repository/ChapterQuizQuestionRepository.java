@@ -17,6 +17,7 @@ public interface ChapterQuizQuestionRepository extends JpaRepository<QuestionBan
             SELECT question
             FROM QuestionBank question
             WHERE question.teacherId = :teacherId
+              AND question.archived = false
               AND (question.courseId IS NULL OR question.courseId = :courseId)
             ORDER BY question.createdAt DESC
             """)
@@ -28,6 +29,7 @@ public interface ChapterQuizQuestionRepository extends JpaRepository<QuestionBan
             select distinct question
             from Quiz quiz join quiz.questions question
             where quiz.lesson.chapter.id = :chapterId
+              and question.archived = false
             """)
     List<QuestionBank> findDistinctQuestionsInChapter(@Param("chapterId") Long chapterId);
 }

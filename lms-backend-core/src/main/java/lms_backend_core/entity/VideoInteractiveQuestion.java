@@ -29,6 +29,13 @@ public class VideoInteractiveQuestion {
     @Column(name = "video_timestamp", nullable = false)
     private Integer videoTimestamp;
 
-    @Column(name = "created_at")
+    @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
+
+    @PrePersist
+    protected void onCreate() {
+        if (createdAt == null) {
+            createdAt = OffsetDateTime.now();
+        }
+    }
 }

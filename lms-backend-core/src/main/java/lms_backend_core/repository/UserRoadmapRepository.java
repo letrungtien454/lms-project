@@ -1,7 +1,6 @@
 package lms_backend_core.repository;
 
 import lms_backend_core.entity.UserRoadmap;
-import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;

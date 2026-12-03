@@ -1,6 +1,5 @@
 package lms_backend_core.dto;
 
-import jakarta.validation.constraints.NotBlank;
 import lms_backend_core.entity.*;
 
 import java.math.BigDecimal;
@@ -88,6 +87,7 @@ public final class AdminDtos {
 
     public record Analytics(
             long totalUsers,
+            long totalStudents,
             long totalTeachers,
             long totalCourses,
             long totalEnrollments,

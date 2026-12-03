@@ -140,7 +140,7 @@ public final class TeacherContentDtos {
         }
         if (node.isObject()) {
             Map<String, Object> values = new LinkedHashMap<>();
-            node.fields().forEachRemaining(entry -> values.put(entry.getKey(), toJsonValue(entry.getValue())));
+            node.properties().forEach(entry -> values.put(entry.getKey(), toJsonValue(entry.getValue())));
             return values;
         }
         if (node.isArray()) {

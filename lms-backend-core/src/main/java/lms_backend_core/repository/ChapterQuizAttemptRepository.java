@@ -35,4 +35,12 @@ public interface ChapterQuizAttemptRepository extends JpaRepository<ChapterQuizA
             @Param("attemptId") Long attemptId,
             @Param("studentId") Long studentId,
             @Param("chapterId") Long chapterId);
+
+    @Query("""
+            select case when count(question) > 0 then true else false end
+            from ChapterQuizAttempt attempt
+            join attempt.questions question
+            where question.question.id = :questionId
+            """)
+    boolean existsByQuestionId(@Param("questionId") Long questionId);
 }

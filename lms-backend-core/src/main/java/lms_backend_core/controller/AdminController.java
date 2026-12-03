@@ -61,6 +61,7 @@ public class AdminController {
                 .toList();
         return new AdminDtos.Analytics(
                 userRepository.count(),
+                userRepository.countByRole(Role.STUDENT),
                 userRepository.countByRole(Role.TEACHER),
                 courseRepository.count(),
                 from == null ? enrollmentRepository.count() : enrollmentRepository.countByEnrolledAtGreaterThanEqual(from),

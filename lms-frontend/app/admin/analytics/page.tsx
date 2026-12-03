@@ -36,6 +36,7 @@ type TopCourse = {
 
 type AnalyticsData = {
   totalUsers: number;
+  totalStudents: number;
   totalTeachers: number;
   totalCourses: number;
   totalEnrollments: number;
@@ -99,7 +100,7 @@ export default function AdminAnalyticsPage() {
       };
 
     const teacherCount = data.totalTeachers || 0;
-    const studentCount = Math.max(0, (data.totalUsers || 0) - teacherCount);
+    const studentCount = data.totalStudents || 0;
     const totalTargetUsers = studentCount + teacherCount;
 
     if (totalTargetUsers === 0) {

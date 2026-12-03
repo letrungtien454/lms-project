@@ -41,7 +41,9 @@ public class VideoInteractiveQuestionService {
                 .map(progress -> progress.getStatus() == LearningProgress.Status.COMPLETED)
                 .orElse(false);
         List<VideoInteractiveQuestion> lessonQuestions =
-                questionRepository.findAllByLessonIdOrderByVideoTimestampAscIdAsc(lessonId);
+                questionRepository.findAllByLessonIdOrderByVideoTimestampAscIdAsc(lessonId).stream()
+                        .filter(question -> !question.getQuestion().isArchived())
+                        .toList();
         boolean answeredAllQuestionsCorrectly = student != null && lessonQuestions.stream()
                 .allMatch(question -> attemptRepository.existsByStudentIdAndInteractiveQuestionIdAndIsCorrectTrue(
                         student.getId(), question.getId()));
@@ -65,6 +67,9 @@ public class VideoInteractiveQuestionService {
                 .findByIdAndLessonId(interactiveQuestionId, lessonId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Video question not found."));
         QuestionBank question = interactiveQuestion.getQuestion();
+        if (question.isArchived()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Video question not found.");
+        }
         if (!containsOption(question.getOptionsJson(), submission.selectedOption())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selected option is not part of this question.");
         }

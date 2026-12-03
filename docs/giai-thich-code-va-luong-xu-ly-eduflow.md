@@ -113,6 +113,9 @@ lesson-manager.tsx: createLesson
 - `applyLessonInput` chuẩn hóa các trường kiểu bài học, thứ tự, nội dung, video và preview.
 - Nếu là VIDEO và request có `interactiveQuestions`, backend lưu các mốc video tương ứng.
 - Lesson được lưu trước; tài liệu đính kèm hoặc cấu hình quiz được gửi qua các request riêng ở frontend.
+- Khi sửa VIDEO, nút **Lưu mốc câu hỏi** gửi riêng `PUT /api/teacher/lessons/{lessonId}/interactive-questions`; thao tác này không phụ thuộc việc lưu các trường khác của bài học.
+- Mỗi mốc cần một câu `MULTIPLE_CHOICE` và thời gian phút:giây hợp lệ. Backend kiểm tra quyền sở hữu câu hỏi và khóa học trước khi lưu.
+- `VideoInteractiveQuestion.onCreate` gán `createdAt` trước khi insert, khớp với cột `created_at NOT NULL` của bảng.
 
 ### Tạo quiz trong bước thêm bài học
 
@@ -156,6 +159,14 @@ Ví dụ payload rút ngẫu nhiên:
 ```
 
 Nếu request cấu hình lỗi sau khi POST lesson thành công, lesson vẫn tồn tại vì hai HTTP request nằm trong hai transaction khác nhau. Frontend giữ lỗi và mở bài vừa tạo để sửa cấu hình; đây là xử lý **partial success**, không phải rollback toàn bộ thao tác.
+
+### Xóa câu hỏi khỏi ngân hàng
+
+`DELETE /api/teacher/question-bank/{questionId}` tự gỡ câu hỏi khỏi quiz thủ công và mốc video trước khi xóa. Với quiz thủ công, số câu được cập nhật theo số câu còn lại; cấu hình quiz bị xóa nếu không còn câu nào. Với quiz ngẫu nhiên, số câu hỏi được giới hạn lại theo ngân hàng sau khi bỏ câu.
+
+Nếu câu hỏi đã có đáp án trong `ChapterQuizAttempt` hoặc `VideoInteractiveQuestionAttempt`, API lưu trữ mềm câu hỏi (`is_archived = true`), ẩn khỏi ngân hàng và không cho dùng ở lượt học/thi mới; dữ liệu lịch sử vẫn giữ nguyên. Cần chạy `db/add_question_bank_archive.sql` một lần trên database hiện tại trước khi khởi động backend phiên bản này. Nếu database phát hiện một tham chiếu khác ngoài các quan hệ đã xử lý, lỗi ràng buộc được chuyển thành `409`.
+
+Frontend hiển thị thông báo của backend; xóa nhiều câu thì thông báo kèm ID từng câu thất bại. Do đó HTTP `409` ở thao tác xóa là xung đột tham chiếu cần xử lý, không phải phản hồi “xóa thành công”.
 
 ## 4. Quiz của học viên: khôi phục, bắt đầu, tự lưu, nộp
 
